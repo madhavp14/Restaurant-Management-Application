@@ -24,7 +24,7 @@ All team members and AI coding assistants **must** adhere to this stack:
 ```text
 Restaurant Management Application/
 ├── AGENTS.md                 # Project rules, stack, and agent/dev guidelines
-├── SKILLS.md                 # Coding patterns, API/DB standards, testing checklists
+├── .agents/                  # AI rules & on-demand skills (architecture, YAGNI, checklists)
 ├── GIT_WORKFLOW.md           # Branching, PR, merge, and collaboration rules
 ├── PROJECT_PLAN.md           # Work division, sprint timeline, deliverables
 ├── Restaurant Management.pdf # Official product specification (CM-PROJ-016)
