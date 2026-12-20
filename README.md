@@ -31,7 +31,7 @@ flowchart LR
 ### High-Level Architecture
 ```mermaid
 flowchart TD
-    UI["Next.js App Router (frontend/)\nVercel"] <-->|"REST JSON + Socket.io\n(5s polling on Vercel)"| API["Express.js API (backend/)\nVercel Serverless"]
+    UI["Next.js App Router (frontend/)\nVercel"] <-->|"REST JSON + Socket.io\n(5s polling fallback)"| API["Express.js API + Socket.io (backend/)\nRender"]
     API -->|"Mongoose ODM\n(Transactions)"| DB["MongoDB Atlas\n(Replica Set)"]
 ```
 

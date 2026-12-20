@@ -19,7 +19,7 @@
   - Auth & RBAC: `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `GET/POST /api/users`, `PATCH /api/users/:id`.
   - Security middleware: `bcrypt` (cost >= 10), JWT in `httpOnly` cookie, `auth` & `authorize(...roles)` middleware, Zod `validate` middleware, `errorHandler`, `helmet`, CORS, `express-mongo-sanitize`, login rate limiter.
   - Seed script (`npm run seed`): 4 demo accounts (`manager@demo.test`, `waiter@demo.test`, `kitchen@demo.test`, `diner@demo.test`), 10 tables, ~25 menu items across 5 categories (with allergens & 1 out-of-stock item), ingredients, sample tickets & bills.
-  - Docs & Hosting: `docs/api.md`, `docs/schema.md`, MongoDB Atlas + Vercel (`backend/api/index.js`, `vercel.json`) deployment.
+  - Docs & Hosting: `docs/api.md`, `docs/schema.md`, MongoDB Atlas + **Render (`backend/`) & Vercel (`frontend/`) deployment**.
 
 #### 2. Ramnath Bhat — Backend (Menu, Tables, Reservations & Order Tickets)
 - **Owned Files:** `backend/src/routes/{menu,tables,reservations,tickets}.js`, matching `controllers/`, `services/`, `validators/`, `tests/`
@@ -60,7 +60,7 @@
   - **Kitchen Display (`/kitchen`):** Tablet-friendly columns (`New` / `Preparing` / `Ready`), large touch buttons, elapsed timer, auto-refresh.
   - **Waiter Notifications:** `aria-live` toast when Kitchen updates status (`"Table 5: Paneer Tikka is READY"`).
   - **Billing & Payments (`/billing`):** Bill detail, equal & by-item split UI, paise-exact total check, sandbox payment recording (`cash | card | upi`).
-  - React Testing Library tests + E2E journey walkthrough (`Seat -> Order -> Kitchen -> Serve -> Pay`) + `docs/screenshots/` + Vercel deploy.
+  - React Testing Library tests + E2E journey walkthrough (`Seat -> Order -> Kitchen -> Serve -> Pay`) + `docs/screenshots/`.
 
 ---
 
@@ -69,7 +69,7 @@
 - **Day 0 (Sun):** Madhav scaffolds `backend/` + 8 models + Auth/RBAC + `seed.js`; Kavya scaffolds `frontend/` + Auth + shared UI kit; Ramnath, Sandeep, and Fajar pull their track branches and start core modules.
 - **Day 1 (Mon):** Ramnath & Sandeep complete core Backend APIs (`menu`, `tables`, `reservations`, `tickets`, `kitchen`, `bills`, `payments`, `ingredients`, `reports`) on `backend`; Kavya builds Menu, Tables, Reservations UIs; Fajar builds Order & Kitchen Display UIs on `frontend`.
 - **Day 2 (Tue):** Fajar finishes Billing/Payments UI + Socket.io/polling sync; Kavya finishes Inventory & Reports UIs + WCAG 2.2 pass; full FE–BE integration; all Jest/Supertest + RTL acceptance tests run & passing.
-- **Day 3 (Wed):** Merge `backend -> main` and `frontend -> main`, deploy `backend/` and `frontend/` to Vercel with MongoDB Atlas (5s polling handles live kitchen updates on serverless), run `npm run seed`, smoke-test primary journey on live URL, capture screenshots & walkthrough.
+- **Day 3 (Wed):** Merge `backend -> main` and `frontend -> main`, deploy `backend/` to Render + `frontend/` to Vercel with MongoDB Atlas (native Socket.io + 5s polling fallback), run `npm run seed`, smoke-test primary journey on live URL, capture screenshots & walkthrough.
 
 ---
 
@@ -79,7 +79,7 @@
 
 | Member | Ownership | Exact Modules & Responsibilities |
 | --- | --- | --- |
-| **Madhav P** *(Lead, Foundation & DB)* | Setup, Models, Auth, Seed, Deploy | • `backend/` setup (`app.js`, `server.js` with HTTP + Socket.io, `api/index.js`, `vercel.json`, `config/db.js`, `env.js`)<br>• All **8 Mongoose models** (`User`, `MenuItem`, `Table`, `Reservation`, `Ticket`, `Bill`, `Payment`, `Ingredient`)<br>• Auth & Users (`/auth/register`, `/login`, `/logout`, `/me`, `/users`), `bcrypt` + `httpOnly` JWT cookie, `auth` & `authorize` RBAC middleware, Zod `validate`, `errorHandler`, `helmet`, CORS, `express-mongo-sanitize`, login rate limiter<br>• `seed/seed.js` (`npm run seed` with 4 demo users, 10 tables, ~25 menu items, 1 out-of-stock item)<br>• `docs/api.md`, `docs/schema.md`, MongoDB Atlas + Vercel deployment |
+| **Madhav P** *(Lead, Foundation & DB)* | Setup, Models, Auth, Seed, Deploy | • `backend/` setup (`app.js`, `server.js` with HTTP + Socket.io, `render.yaml`, `config/db.js`, `env.js`)<br>• All **8 Mongoose models** (`User`, `MenuItem`, `Table`, `Reservation`, `Ticket`, `Bill`, `Payment`, `Ingredient`)<br>• Auth & Users (`/auth/register`, `/login`, `/logout`, `/me`, `/users`), `bcrypt` + `httpOnly` JWT cookie, `auth` & `authorize` RBAC middleware, Zod `validate`, `errorHandler`, `helmet`, CORS, `express-mongo-sanitize`, login rate limiter<br>• `seed/seed.js` (`npm run seed` with 4 demo users, 10 tables, ~25 menu items, 1 out-of-stock item)<br>• `docs/api.md`, `docs/schema.md`, MongoDB Atlas + Render (`backend/`) & Vercel (`frontend/`) deployment |
 | **Ramnath Bhat** *(Service Flow APIs)* | Menu, Tables, Reservations & Tickets | • **Menu (`/api/menu`):** search/category/availability filters, CRUD, `modifierGroups`, `recipe`, `allergens`, availability toggle<br>• **Tables (`/api/tables`):** status updates (`free \| reserved \| occupied \| needs_cleaning`)<br>• **Reservations (`/api/reservations`):** 90-min overlap conflict check (`409`), seat guest flow<br>• **Tickets (`/api/tickets`):** MongoDB transaction checking `isAvailable` (`409 ITEM_UNAVAILABLE`), atomic ingredient stock deduction, `nameSnapshot`/`priceSnapshot` (paise), `statusHistory`, emit `ticket:new` Socket.io event<br>• Jest + Supertest tests for Menu, Tables, Reservations, Tickets (`400`, `403`, `409`) |
 | **Sandeep Raichur** *(Kitchen, Billing & Reports APIs)* | Kitchen, Socket.io, Bills, Payments, Inventory & Reports | • **Kitchen (`/api/kitchen`, `/tickets/:id/lines/:lineId/status`):** queue, strict transitions (`new -> preparing -> ready -> served`, `400` on invalid), `lineHistory`, Socket.io `ticket:updated` to `waiter:{waiterId}` & `table:{tableId}`<br>• **Bills & Payments (`/api/bills`, `/api/payments`):** generate bill, `equal` & `by_item` split in integer paise (`422` if `sum(splits) !== total`), sandbox payments (`cash \| card \| upi`), free table when paid<br>• **Inventory & Reports (`/api/ingredients`, `/api/reports`):** stock CRUD, `sales?from&to`, `top-items`, `kitchen-times` *(stretch)*<br>• Jest + Supertest tests for transitions, split paise math (`₹100 ÷ 3`), payments, reports |
 
@@ -88,7 +88,7 @@
 | Member | Ownership | Exact Screens & Responsibilities |
 | --- | --- | --- |
 | **Kavya K** *(Shell, Auth, Menu, Tables, Inventory & Reports)* | Foundation, Auth & Management UI | • `frontend/` Next.js + Tailwind scaffold, `.env.example` (`NEXT_PUBLIC_API_URL`)<br>• `AuthContext`, `useAuth`, `useFetch`, `lib/api.ts` (`credentials: 'include'`, retryable errors), `lib/formatters.ts` (paise -> ₹)<br>• Shared WCAG 2.2 components (`Button`, `Modal`, `DataTable`, `StatusBadge`, `EmptyState`, `ErrorBanner`)<br>• Screens: `/login`, `/dashboard` (role-aware), `/menu` (search, filter, modifier editor), `/tables` (status grid), `/reservations` (form, date filter, seat guest), `/inventory` (low stock, update stock), `/reports` (date range, sales, top items)<br>• React Testing Library tests for forms, empty & error states |
-| **Fajar Aziz** *(Orders, Kitchen Display & Billing)* | Live Service & Payment UI | • `hooks/useSocket.ts` (Socket.io client + **5s polling fallback** + `"Reconnecting…"` banner)<br>• **New Order & Orders (`/orders`):** pick table, items + modifiers, running ₹ total, unavailable items greyed out & disabled, handle `409 ITEM_UNAVAILABLE`<br>• **Kitchen Display (`/kitchen`):** tablet-friendly columns (`New` / `Preparing` / `Ready`), big buttons, elapsed timer, auto-refresh<br>• **Waiter Notifications:** `aria-live` toast (`"Table 5: Paneer Tikka is READY"`)<br>• **Billing (`/billing`):** bill detail, equal & by-item split UI, paise-exact totals, sandbox payment (`cash \| card \| upi`)<br>• RTL tests + E2E journey walkthrough + `docs/screenshots/` + Vercel deploy |
+| **Fajar Aziz** *(Orders, Kitchen Display & Billing)* | Live Service & Payment UI | • `hooks/useSocket.ts` (Socket.io client + **5s polling fallback** + `"Reconnecting…"` banner)<br>• **New Order & Orders (`/orders`):** pick table, items + modifiers, running ₹ total, unavailable items greyed out & disabled, handle `409 ITEM_UNAVAILABLE`<br>• **Kitchen Display (`/kitchen`):** tablet-friendly columns (`New` / `Preparing` / `Ready`), big buttons, elapsed timer, auto-refresh<br>• **Waiter Notifications:** `aria-live` toast (`"Table 5: Paneer Tikka is READY"`)<br>• **Billing (`/billing`):** bill detail, equal & by-item split UI, paise-exact totals, sandbox payment (`cash \| card \| upi`)<br>• RTL tests + E2E journey walkthrough + `docs/screenshots/` |
 
 ---
 
