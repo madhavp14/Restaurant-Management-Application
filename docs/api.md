@@ -3,7 +3,7 @@
 Base URL: `/api`  
 Response envelope: `{ "success": true|false, "data": ..., "error": null|{ "code", "message", "details?" } }`
 
-## Implemented (Madhav P)
+## Auth & Users
 | Method | Endpoint | Roles | Notes |
 | --- | --- | --- | --- |
 | `GET` | `/api/health` | Public | Health check |
@@ -15,16 +15,33 @@ Response envelope: `{ "success": true|false, "data": ..., "error": null|{ "code"
 | `POST` | `/api/users` | `manager` | Create staff/user account |
 | `PATCH` | `/api/users/:id` | `manager` | Update user name/role/isActive |
 
-## Planned (Ramnath Bhat — mount in `backend/src/app.js`)
-- `/api/menu` (`GET`, `POST`, `PUT /:id`, `PATCH /:id/availability`, `DELETE /:id`)
-- `/api/tables` (`GET`, `POST`, `PATCH /:id/status`)
-- `/api/reservations` (`GET`, `POST`, `PATCH /:id`, `POST /:id/seat`)
-- `/api/tickets` (`GET`, `GET /:id`, `POST`, `POST /:id/lines`)
+## Menu, Tables, Reservations & Tickets
+| Method | Endpoint | Roles | Notes |
+| --- | --- | --- | --- |
+| `GET` | `/api/menu` | Public | Filters: search, category, availability |
+| `POST` / `PUT` / `DELETE` | `/api/menu`, `/api/menu/:id` | `manager` | Menu item & modifier CRUD |
+| `PATCH` | `/api/menu/:id/availability` | `kitchen`, `manager` | Toggle `isAvailable` |
+| `GET` | `/api/tables` | Public | Filter by status |
+| `POST` | `/api/tables` | `manager` | Create table |
+| `PATCH` | `/api/tables/:id/status` | `waiter`, `manager` | Update table status |
+| `GET` | `/api/reservations` | `diner` (own), `waiter`, `manager` | Filters: date, status |
+| `POST` | `/api/reservations` | `diner`, `waiter`, `manager` | 90-min overlap check (`409`) |
+| `PATCH` | `/api/reservations/:id` | `waiter`, `manager` | Update reservation |
+| `POST` | `/api/reservations/:id/seat` | `waiter`, `manager` | Marks `seated` + sets table `occupied` |
+| `GET` | `/api/tickets`, `/api/tickets/:id` | `waiter`, `kitchen`, `manager` | Filters: `status`, `tableId`, `waiterId` |
+| `POST` | `/api/tickets`, `/api/tickets/:id/lines` | `waiter`, `manager` | Transaction: `409 ITEM_UNAVAILABLE`, atomic stock deduction, emits `ticket:new` / `ticket:updated` |
 
-## Planned (Sandeep Raichur — mount in `backend/src/app.js`)
-- `/api/kitchen/queue` (`GET`) & `/api/tickets/:id/lines/:lineId/status` (`PATCH`)
-- `/api/tickets/:id/bill` (`POST`), `/api/bills/:id` (`GET`), `/api/bills/:id/split` (`POST`)
-- `/api/bills/:id/payments` (`POST`), `/api/payments` (`GET`)
-- `/api/ingredients` (`GET`, `POST`, `PATCH /:id/stock`)
-- `/api/reports/sales`, `/api/reports/top-items`, `/api/reports/kitchen-times`
-
+## Kitchen, Bills, Payments, Ingredients & Reports
+| Method | Endpoint | Roles | Notes |
+| --- | --- | --- | --- |
+| `GET` | `/api/kitchen/queue` | `kitchen`, `waiter`, `manager` | Active tickets, oldest first |
+| `PATCH` | `/api/kitchen/tickets/:id/lines/:lineId/status` | `kitchen`/`manager` (`preparing`, `ready`); `waiter`/`manager` (`served`) | Strict forward-only transitions (`400`), emits `ticket:updated` |
+| `POST` | `/api/bills`, `/api/bills/tickets/:id/bill` | `waiter`, `manager` | Generate 1-to-1 bill in integer paise |
+| `GET` | `/api/bills/:id` | `waiter`, `manager` | Fetch bill with populated ticket |
+| `POST` | `/api/bills/:id/split` | `waiter`, `manager` | Equal or custom/by-item (`422 SPLIT_MISMATCH`) |
+| `POST` | `/api/bills/:id/payments` | `waiter`, `manager` | Sandbox payment (`cash \| card \| upi`) |
+| `GET` | `/api/payments` | `waiter`, `manager` | Payment history |
+| `GET` | `/api/ingredients` | `kitchen`, `manager` | Stock list |
+| `POST` | `/api/ingredients` | `manager` | Create ingredient |
+| `PATCH` | `/api/ingredients/:id/stock` | `kitchen`, `manager` | Adjust ingredient quantity |
+| `GET` | `/api/reports/sales`, `/top-items`, `/kitchen-times` | `manager` | Sales & analytics |
