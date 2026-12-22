@@ -16,6 +16,6 @@
    - API envelope: `{ success, data, error }`. Key codes: `400` invalid input/transition, `401`/`403` auth/RBAC, `409` conflict/unavailable item, `422` split mismatch.
 5. **Real-Time & Hosting:**
    - Socket.io events (`ticket:new`, `ticket:updated`) with **5-second polling fallback** + `"Reconnecting…"` banner.
-   - Hosting: Vercel (`frontend/`), Render (`backend/`), MongoDB Atlas. Never commit `.env`.
+   - Hosting: Vercel (`frontend/`), Render (`backend/` with native Socket.io + 5s polling fallback), MongoDB Atlas. Never commit `.env`.
 6. **Accessibility (WCAG 2.2):** Visible `<label>`, 4.5:1 contrast, status never by color alone, keyboard focus, semantic HTML, `aria-live` toasts/errors.
 

@@ -1,0 +1,19 @@
+# Render blueprint for deploying backend/ (Node.js + Express + Socket.io)
+services:
+  - type: web
+    name: restaurant-management-api
+    runtime: node
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGO_URI
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: CLIENT_URL
+        sync: false
+
