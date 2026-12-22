@@ -193,13 +193,13 @@ export async function submitPayment(
   billId: string,
   payload: SubmitPaymentInput
 ): Promise<{ bill?: Bill; payment: PaymentRecord }> {
-  const data = await requestJson<unknown>("/api/payments", {
-    method: "POST",
-    body: JSON.stringify({
-      billId,
-      ...payload,
-    }),
-  });
+  const data = await requestJson<unknown>(
+    `/api/bills/${encodeURIComponent(billId)}/payments`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
 
   if (data && typeof data === "object") {
     const record = data as Record<string, unknown>;
