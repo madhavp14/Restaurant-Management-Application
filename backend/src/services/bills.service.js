@@ -69,6 +69,18 @@ async function createBillForTicket({ ticketId, taxAmount = 0, discount = 0 }) {
 }
 
 /**
+ * Fetch all bills newest first (for the Billing list screen).
+ */
+async function listBills() {
+  return Bill.find()
+    .populate({
+      path: 'ticketId',
+      populate: { path: 'tableId', select: 'number' },
+    })
+    .sort({ createdAt: -1 });
+}
+
+/**
  * Fetch a single bill by ID.
  */
 async function getBillById(billId) {
@@ -127,6 +139,7 @@ module.exports = {
   calculateTicketSubtotal,
   buildEqualSplits,
   createBillForTicket,
+  listBills,
   getBillById,
   splitBill,
 };

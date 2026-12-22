@@ -10,6 +10,7 @@ const router = express.Router();
 
 router.use(auth, authorize('waiter', 'manager'));
 
+router.get('/', billsController.listBills);
 router.post('/', validate(createBillSchema), billsController.createBill);
 router.post('/tickets/:id/bill', validate(idParamSchema, 'params'), validate(createBillSchema), billsController.createBill);
 

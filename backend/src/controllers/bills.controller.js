@@ -16,6 +16,11 @@ const createBill = asyncHandler(async (req, res) => {
   return sendSuccess(res, { bill }, 201);
 });
 
+const listBills = asyncHandler(async (req, res) => {
+  const bills = await billsService.listBills();
+  return sendSuccess(res, { bills });
+});
+
 const getBill = asyncHandler(async (req, res) => {
   const bill = await billsService.getBillById(req.params.id);
   return sendSuccess(res, { bill });
@@ -31,4 +36,4 @@ const splitBill = asyncHandler(async (req, res) => {
   return sendSuccess(res, { bill });
 });
 
-module.exports = { createBill, getBill, splitBill };
+module.exports = { createBill, listBills, getBill, splitBill };
