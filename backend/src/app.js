@@ -32,13 +32,13 @@ app.get('/api/health', (req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/users', usersRoutes);
 
-// Ramnath Bhat routes: uncomment as added
-// app.use('/api/menu', require('./routes/menu.routes'));
-// app.use('/api/tables', require('./routes/tables.routes'));
-// app.use('/api/reservations', require('./routes/reservations.routes'));
-// app.use('/api/tickets', require('./routes/tickets.routes'));
+// Ramnath Bhat routes
+app.use('/api/menu', require('./routes/menu.routes'));
+app.use('/api/tables', require('./routes/tables.routes'));
+app.use('/api/reservations', require('./routes/reservations.routes'));
+app.use('/api/tickets', require('./routes/tickets.routes'));
 
-// Sandeep Raichur routes: uncomment as added
+// Sandeep Raichur routes
 app.use('/api/kitchen', require('./routes/kitchen.routes'));
 app.use('/api/bills', require('./routes/bills.routes'));
 app.use('/api/payments', require('./routes/payments.routes'));

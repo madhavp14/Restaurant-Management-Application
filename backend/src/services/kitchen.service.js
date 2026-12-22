@@ -9,6 +9,13 @@ const ALLOWED_TRANSITIONS = {
   ready: 'served',
 };
 
+// Role guard per stage transition (enforced server-side).
+const TRANSITION_ROLES = {
+  preparing: ['kitchen', 'manager'],
+  ready: ['kitchen', 'manager'],
+  served: ['waiter', 'manager'],
+};
+
 function computeTicketStatus(lines) {
   if (!lines.length) return 'open';
   const statuses = lines.map((line) => line.lineStatus);
@@ -33,7 +40,7 @@ async function getKitchenQueue() {
 /**
  * Advance a single ticket line through strict kitchen stages and emit Socket.io update.
  */
-async function updateTicketLineStatus({ ticketId, lineId, nextStatus, userId, io }) {
+async function updateTicketLineStatus({ ticketId, lineId, nextStatus, userId, userRole, io }) {
   const ticket = await Ticket.findById(ticketId);
   if (!ticket) {
     throw new AppError(404, 'TICKET_NOT_FOUND', 'Ticket not found');
@@ -54,6 +61,11 @@ async function updateTicketLineStatus({ ticketId, lineId, nextStatus, userId, io
       'INVALID_STAGE_TRANSITION',
       `Invalid transition from '${line.lineStatus}' to '${nextStatus}'`
     );
+  }
+
+  const allowedRoles = TRANSITION_ROLES[nextStatus];
+  if (userRole && allowedRoles && !allowedRoles.includes(userRole)) {
+    throw new AppError(403, 'FORBIDDEN', `Role '${userRole}' cannot mark a line as '${nextStatus}'`);
   }
 
   const now = new Date();

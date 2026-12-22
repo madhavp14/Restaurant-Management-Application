@@ -34,6 +34,16 @@ const create = asyncHandler(async (req, res) => {
 // POST /api/tickets/:id/lines — append new lines to an existing open/active ticket.
 const addLines = asyncHandler(async (req, res) => {
   const ticket = await ticketsService.addTicketLines(req.params.id, req.body, req.user);
+
+  const io = req.app.get('io');
+  if (io) {
+    try {
+      io.to('kitchen').emit('ticket:updated', { ticket });
+    } catch (err) {
+      console.error('[SOCKET] Failed to emit ticket:updated:', err.message);
+    }
+  }
+
   sendSuccess(res, { ticket });
 });
 

@@ -13,6 +13,7 @@ const updateLineStatus = asyncHandler(async (req, res) => {
     lineId: req.params.lineId,
     nextStatus: req.body.status,
     userId: req.user._id,
+    userRole: req.user.role,
     io: req.app.get('io'),
   });
   return sendSuccess(res, { ticket });
