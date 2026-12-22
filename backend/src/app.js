@@ -39,11 +39,11 @@ app.use('/api/users', usersRoutes);
 // app.use('/api/tickets', require('./routes/tickets.routes'));
 
 // Sandeep Raichur routes: uncomment as added
-// app.use('/api/kitchen', require('./routes/kitchen.routes'));
-// app.use('/api/bills', require('./routes/bills.routes'));
-// app.use('/api/payments', require('./routes/payments.routes'));
-// app.use('/api/ingredients', require('./routes/ingredients.routes'));
-// app.use('/api/reports', require('./routes/reports.routes'));
+app.use('/api/kitchen', require('./routes/kitchen.routes'));
+app.use('/api/bills', require('./routes/bills.routes'));
+app.use('/api/payments', require('./routes/payments.routes'));
+app.use('/api/ingredients', require('./routes/ingredients.routes'));
+app.use('/api/reports', require('./routes/reports.routes'));
 
 app.use((req, res, next) => {
   next(new AppError(404, 'NOT_FOUND', `Route not found: ${req.method} ${req.originalUrl}`));
