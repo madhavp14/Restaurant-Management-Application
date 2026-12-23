@@ -15,9 +15,12 @@ import {
 } from "@/components/shared/ServiceStates";
 import { Button } from "@/components/ui";
 import { formatPaise, sumPaise } from "@/lib/money";
+import { ApiClientError } from "@/lib/services/api-client";
 import {
+  createBillForTicket,
   fetchBillById,
   fetchBills,
+  fetchPaymentsForBill,
   submitBillSplit,
   submitPayment,
 } from "@/lib/services/billing-service";
@@ -37,6 +40,7 @@ function BillingPageContent() {
   const [error, setError] = useState<string | null>(null);
   const [isApplyingSplit, setIsApplyingSplit] = useState(false);
   const [isSubmittingPayment, setIsSubmittingPayment] = useState(false);
+  const [isGeneratingBill, setIsGeneratingBill] = useState(false);
   const [splitError, setSplitError] = useState<string | null>(null);
 
   const loadBills = useCallback(async () => {
@@ -88,15 +92,82 @@ function BillingPageContent() {
     return bills[0] ?? null;
   }, [bills, selectedBillId, ticketIdParam]);
 
+  const missingTicketBill = Boolean(
+    ticketIdParam && !bills.some((bill) => bill.ticketId === ticketIdParam)
+  );
+
+  const selectedBillKey = selectedBill?.id ?? "";
+  useEffect(() => {
+    if (!selectedBillKey) return;
+    let active = true;
+    fetchPaymentsForBill(selectedBillKey)
+      .then((payments) => {
+        if (!active) return;
+        setBills((prev) =>
+          prev.map((bill) =>
+            bill.id === selectedBillKey ? { ...bill, payments } : bill
+          )
+        );
+      })
+      .catch(() => {
+        // Payment history is supplemental; ignore transient errors here.
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedBillKey]);
+
   const totalOutstandingPaise = useMemo(
     () => sumPaise(bills.map((bill) => bill.remainingPaise)),
     [bills]
   );
 
-  const replaceBillInList = (updated: Bill) => {
+  const replaceBillInList = (
+    updated: Bill,
+    extraPayment?: Bill["payments"][number]
+  ) => {
     setBills((prev) =>
-      prev.map((bill) => (bill.id === updated.id ? updated : bill))
+      prev.map((existing) => {
+        if (existing.id !== updated.id) return existing;
+        const payments = extraPayment
+          ? [extraPayment, ...existing.payments.filter((p) => p.id !== extraPayment.id)]
+          : updated.payments.length > 0
+            ? updated.payments
+            : existing.payments;
+        return {
+          ...updated,
+          items: updated.items.length > 0 ? updated.items : existing.items,
+          tableId: updated.tableId || existing.tableId,
+          tableNumber:
+            /^\d+$/.test(existing.tableNumber) && !/^\d+$/.test(updated.tableNumber)
+              ? existing.tableNumber
+              : updated.tableNumber,
+          payments,
+        };
+      })
     );
+  };
+
+  const handleGenerateBillForTicket = async () => {
+    if (!ticketIdParam) return;
+    setSplitError(null);
+    setIsGeneratingBill(true);
+    try {
+      const created = await createBillForTicket(ticketIdParam);
+      const refreshed = await fetchBills();
+      setBills(refreshed);
+      void setSelectedBillId(created.id);
+    } catch (err) {
+      if (err instanceof ApiClientError && err.code === "BILL_ALREADY_EXISTS") {
+        await loadBills();
+      } else {
+        setSplitError(
+          err instanceof Error ? err.message : "Could not generate bill for ticket."
+        );
+      }
+    } finally {
+      setIsGeneratingBill(false);
+    }
   };
 
   const handleApplySplit = async (payload: SplitBillRequest) => {
@@ -125,10 +196,10 @@ function BillingPageContent() {
     try {
       const result = await submitPayment(selectedBill.id, payload);
       if (result.bill) {
-        replaceBillInList(result.bill);
+        replaceBillInList(result.bill, result.payment);
       } else {
         const refreshed = await fetchBillById(selectedBill.id);
-        replaceBillInList(refreshed);
+        replaceBillInList(refreshed, result.payment);
       }
     } finally {
       setIsSubmittingPayment(false);
@@ -174,10 +245,31 @@ function BillingPageContent() {
       ) : bills.length === 0 ? (
         <EmptyState
           title="No bills available"
-          description="Generated table bills will appear here once an order ticket is ready for checkout."
+          description={
+            missingTicketBill
+              ? `Ticket #${ticketIdParam.slice(-6).toUpperCase()} does not have a bill yet.`
+              : "Generated table bills will appear here once an order ticket is ready for checkout."
+          }
+          actionLabel={missingTicketBill ? "Generate Bill for Ticket" : undefined}
+          onAction={missingTicketBill ? () => void handleGenerateBillForTicket() : undefined}
         />
       ) : (
         <div className="space-y-6">
+          {missingTicketBill ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+              <span>
+                No bill exists yet for Ticket #{ticketIdParam.slice(-6).toUpperCase()}.
+              </span>
+              <Button
+                variant="accent"
+                size="sm"
+                disabled={isGeneratingBill}
+                onClick={() => void handleGenerateBillForTicket()}
+              >
+                {isGeneratingBill ? "Generating..." : "Generate Bill"}
+              </Button>
+            </div>
+          ) : null}
           <section aria-label="Available bills">
             <div className="mb-2.5 flex items-center justify-between">
               <h2 className="text-xs font-semibold text-[#5c5955]">

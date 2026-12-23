@@ -43,14 +43,29 @@ export async function advanceKitchenOrderStatus(
     return normalizeOrderTicket(ticketPayload);
   }
 
-  // Otherwise advance every line on the ticket currently at `currentStatus` to match the ticket-level KDS action.
+  // Otherwise advance eligible lines on the ticket toward `nextStatus`.
   const rawTicket = await requestJson<unknown>(`/api/tickets/${encodeURIComponent(orderId)}`);
   const ticketObj =
     rawTicket && typeof rawTicket === "object" && "ticket" in (rawTicket as Record<string, unknown>)
       ? ((rawTicket as Record<string, unknown>).ticket as Record<string, unknown>)
       : (rawTicket as Record<string, unknown>);
   const lines = Array.isArray(ticketObj?.lines) ? (ticketObj.lines as Array<Record<string, unknown>>) : [];
-  const targetLines = lines.filter((line) => (line.lineStatus ?? line.status) === currentStatus);
+  let targetLines = lines.filter((line) => {
+    const rawLineStatus = String(line.lineStatus ?? line.status ?? "new").toLowerCase();
+    const mapped = rawLineStatus === "queued" || rawLineStatus === "open" ? "new" : rawLineStatus;
+    return mapped === currentStatus;
+  });
+  let stepStatus: OrderStatus = nextStatus;
+
+  if (targetLines.length === 0 && nextStatus === "ready") {
+    const newLines = lines.filter(
+      (line) => String(line.lineStatus ?? line.status ?? "new").toLowerCase() === "new"
+    );
+    if (newLines.length > 0) {
+      targetLines = newLines;
+      stepStatus = "preparing";
+    }
+  }
 
   if (targetLines.length === 0) {
     return normalizeOrderTicket(ticketObj);
@@ -64,7 +79,7 @@ export async function advanceKitchenOrderStatus(
       `/api/kitchen/tickets/${encodeURIComponent(orderId)}/lines/${encodeURIComponent(targetLineId)}/status`,
       {
         method: "PATCH",
-        body: JSON.stringify({ status: nextStatus }),
+        body: JSON.stringify({ status: stepStatus }),
       }
     );
     latest =

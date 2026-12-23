@@ -24,7 +24,7 @@ export function ConnectionBanner({
           aria-hidden="true"
           className="inline-block h-2 w-2 rounded-full bg-amber-600"
         />
-        <span>Reconnecting…</span>
+        <span>{status === "disconnected" ? "Disconnected" : "Reconnecting…"}</span>
       </div>
       {isPollingFallback ? (
         <span className="text-xs font-normal text-amber-800">

@@ -1,32 +1,68 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { KitchenBoard } from "@/components/kitchen/KitchenBoard";
 import { StaffShell } from "@/components/layout/StaffShell";
 import { Button } from "@/components/ui";
+import { AuthContext } from "@/context/AuthContext";
 import { useSocket } from "@/hooks/useSocket";
 import {
   advanceKitchenOrderStatus,
   fetchKitchenOrders,
 } from "@/lib/services/kitchen-service";
+import { fetchOrderTableOptions } from "@/lib/services/order-service";
 import {
   isValidStatusTransition,
   type OrderStatus,
   type OrderTicket,
 } from "@/types/order";
 
-function upsertOrder(list: OrderTicket[], incoming: OrderTicket): OrderTicket[] {
-  const index = list.findIndex((item) => item.id === incoming.id);
+function resolveTableNumbers(
+  list: OrderTicket[],
+  tableMap: Record<string, string>
+): OrderTicket[] {
+  return list.map((order) => {
+    const mapped = tableMap[order.tableId];
+    if (mapped && !/^\d+$/.test(order.tableNumber)) {
+      return { ...order, tableNumber: mapped };
+    }
+    return order;
+  });
+}
+
+function upsertOrder(
+  list: OrderTicket[],
+  incoming: OrderTicket,
+  tableMap: Record<string, string> = {}
+): OrderTicket[] {
+  const mappedTable = tableMap[incoming.tableId];
+  const normalizedIncoming: OrderTicket =
+    mappedTable && !/^\d+$/.test(incoming.tableNumber)
+      ? { ...incoming, tableNumber: mappedTable }
+      : incoming;
+
+  const index = list.findIndex((item) => item.id === normalizedIncoming.id);
   if (index === -1) {
-    return [incoming, ...list];
+    return [normalizedIncoming, ...list];
   }
+  const existing = list[index];
+  const merged: OrderTicket = {
+    ...normalizedIncoming,
+    tableNumber:
+      /^\d+$/.test(existing.tableNumber) && !/^\d+$/.test(normalizedIncoming.tableNumber)
+        ? existing.tableNumber
+        : normalizedIncoming.tableNumber,
+    waiterName: normalizedIncoming.waiterName || existing.waiterName,
+  };
   const next = [...list];
-  next[index] = incoming;
+  next[index] = merged;
   return next;
 }
 
 export default function KitchenPage() {
+  const auth = useContext(AuthContext);
   const [orders, setOrders] = useState<OrderTicket[]>([]);
+  const [tableMap, setTableMap] = useState<Record<string, string>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
@@ -35,8 +71,16 @@ export default function KitchenPage() {
   const loadQueue = useCallback(async () => {
     setError(null);
     try {
-      const data = await fetchKitchenOrders();
-      setOrders(data);
+      const [data, tables] = await Promise.all([
+        fetchKitchenOrders(),
+        fetchOrderTableOptions().catch(() => []),
+      ]);
+      const nextMap: Record<string, string> = {};
+      for (const tbl of tables) {
+        if (tbl.id && tbl.number) nextMap[tbl.id] = tbl.number;
+      }
+      setTableMap((prev) => ({ ...prev, ...nextMap }));
+      setOrders(resolveTableNumbers(data, nextMap));
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to load kitchen queue."
@@ -53,10 +97,15 @@ export default function KitchenPage() {
 
   useEffect(() => {
     let active = true;
-    fetchKitchenOrders()
-      .then((data) => {
+    Promise.all([fetchKitchenOrders(), fetchOrderTableOptions().catch(() => [])])
+      .then(([data, tables]) => {
         if (active) {
-          setOrders(data);
+          const nextMap: Record<string, string> = {};
+          for (const tbl of tables) {
+            if (tbl.id && tbl.number) nextMap[tbl.id] = tbl.number;
+          }
+          setTableMap(nextMap);
+          setOrders(resolveTableNumbers(data, nextMap));
           setError(null);
         }
       })
@@ -78,11 +127,13 @@ export default function KitchenPage() {
   }, []);
 
   useSocket({
+    joinKitchen: true,
+    waiterId: auth?.user?.id,
     onTicketNew: ({ ticket }) => {
-      setOrders((prev) => upsertOrder(prev, ticket));
+      setOrders((prev) => upsertOrder(prev, ticket, tableMap));
     },
     onTicketUpdated: ({ ticket }) => {
-      setOrders((prev) => upsertOrder(prev, ticket));
+      setOrders((prev) => upsertOrder(prev, ticket, tableMap));
     },
     onPoll: loadQueue,
   });
@@ -124,7 +175,7 @@ export default function KitchenPage() {
         currentStatus,
         nextStatus
       );
-      setOrders((prev) => upsertOrder(prev, updated));
+      setOrders((prev) => upsertOrder(prev, updated, tableMap));
     } catch (err) {
       setTransitionError(
         err instanceof Error ? err.message : "Failed to advance order status."

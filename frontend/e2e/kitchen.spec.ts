@@ -8,48 +8,55 @@ test.describe("Kitchen Display System (/kitchen)", () => {
   }) => {
     const queue = [
       {
-        id: "k-1",
+        _id: "k-1",
         ticketNumber: "K201",
-        tableId: "tbl-4",
-        tableNumber: "4",
-        status: "new",
-        items: [
+        tableId: { _id: "tbl-4", number: 4, status: "occupied" },
+        status: "open",
+        lines: [
           {
-            id: "li-1",
+            _id: "li-1",
             menuItemId: "m-1",
             nameSnapshot: "Butter Chicken",
             quantity: 2,
-            priceSnapshotPaise: 32000,
-            modifiers: [{ name: "Mild Spice", pricePaise: 0 }],
-            status: "new",
+            priceSnapshot: 32000,
+            modifiers: [{ groupName: "Spice Level", optionLabel: "Mild", extraPrice: 0 }],
+            lineStatus: "new",
           },
         ],
-        totalPaise: 64000,
         statusHistory: [],
         createdAt: "2026-12-23T10:00:00.000Z",
         updatedAt: "2026-12-23T10:00:00.000Z",
       },
     ];
 
-    await page.route("**/api/kitchen", async (route) => {
+    await page.route("**/api/kitchen/queue", async (route) => {
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify({ success: true, data: queue }),
+        body: JSON.stringify({ success: true, data: { tickets: queue } }),
       });
     });
 
-    await page.route("**/api/kitchen/*/status", async (route) => {
+    await page.route("**/api/tickets/k-1", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ success: true, data: { ticket: queue[0] } }),
+      });
+    });
+
+    await page.route("**/api/kitchen/tickets/*/lines/*/status", async (route) => {
       const body = route.request().postDataJSON() as { status: string };
       queue[0] = {
         ...queue[0],
-        status: body.status,
+        status: body.status === "preparing" ? "in_progress" : body.status,
+        lines: queue[0].lines.map((line) => ({ ...line, lineStatus: body.status })),
         updatedAt: "2026-12-23T10:04:00.000Z",
       };
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify({ success: true, data: queue[0] }),
+        body: JSON.stringify({ success: true, data: { ticket: queue[0] } }),
       });
     });
 

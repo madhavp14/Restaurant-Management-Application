@@ -261,6 +261,12 @@ export function StaffShell({ children }: { children: ReactNode }) {
   const menuTriggerRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
+    if (auth && !auth.isLoading && !auth.user) {
+      router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+    }
+  }, [auth, pathname, router]);
+
+  useEffect(() => {
     if (!mobileMenuOpen) {
       return;
     }
@@ -287,9 +293,13 @@ export function StaffShell({ children }: { children: ReactNode }) {
 
   const sectionLabel = getSectionLabel(pathname);
 
+  if (auth?.isLoading || (auth && !auth.user)) {
+    return null;
+  }
+
   return (
     <div className="flex min-h-screen flex-col bg-[#f4f2ee] lg:flex-row">
-      <aside className="hidden w-[236px] shrink-0 flex-col justify-between bg-[#f4f2ee] px-3 py-4 lg:flex">
+      <aside className="sticky top-0 hidden h-screen max-h-screen w-[236px] shrink-0 flex-col justify-between overflow-y-auto bg-[#f4f2ee] px-3 py-4 lg:flex">
         <div>
           <Link href="/dashboard" className="mb-5 flex items-center gap-2.5 px-2">
             <BrandMark />

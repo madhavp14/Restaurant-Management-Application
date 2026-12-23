@@ -6,6 +6,7 @@ import { Button } from "@/components/ui";
 import { formatPaise, sumPaise } from "@/lib/money";
 import { ApiClientError } from "@/lib/services/api-client";
 import {
+  addOrderLines,
   createOrder,
   fetchOrderMenuOptions,
   fetchOrderTableOptions,
@@ -23,7 +24,6 @@ interface DraftOrderLine {
   menuItem: OrderMenuItem;
   quantity: number;
   modifiers: OrderItemModifier[];
-  notes: string;
 }
 
 export function CreateOrderDrawer({
@@ -129,9 +129,24 @@ export function CreateOrderDrawer({
       return;
     }
     setSubmitError(null);
+    const defaultRequiredModifiers: OrderItemModifier[] = (item.modifierGroups ?? [])
+      .filter((group) => group.required && group.options.length > 0)
+      .map((group) => ({
+        groupName: group.name,
+        name: group.options[0].name,
+        pricePaise: group.options[0].pricePaise,
+      }));
+
     setDraftLines((prev) => {
       const existing = prev.find(
-        (line) => line.menuItem.id === item.id && line.modifiers.length === 0
+        (line) =>
+          line.menuItem.id === item.id &&
+          line.modifiers.length === defaultRequiredModifiers.length &&
+          line.modifiers.every(
+            (mod, idx) =>
+              mod.groupName === defaultRequiredModifiers[idx]?.groupName &&
+              mod.name === defaultRequiredModifiers[idx]?.name
+          )
       );
       if (existing) {
         return prev.map((line) =>
@@ -144,8 +159,7 @@ export function CreateOrderDrawer({
           key: `${item.id}-${Date.now()}-${prev.length}`,
           menuItem: item,
           quantity: 1,
-          modifiers: [],
-          notes: "",
+          modifiers: defaultRequiredModifiers,
         },
       ];
     });
@@ -161,34 +175,68 @@ export function CreateOrderDrawer({
     );
   };
 
-  const toggleLineModifier = (key: string, modifier: OrderItemModifier) => {
+  const toggleLineModifier = (
+    key: string,
+    groupName: string,
+    multiSelect: boolean,
+    modifier: OrderItemModifier
+  ) => {
     setDraftLines((prev) =>
       prev.map((line) => {
         if (line.key !== key) {
           return line;
         }
-        const exists = line.modifiers.some((m) => m.name === modifier.name);
+        const exists = line.modifiers.some(
+          (m) => m.groupName === groupName && m.name === modifier.name
+        );
+        if (!multiSelect) {
+          const withoutGroup = line.modifiers.filter((m) => m.groupName !== groupName);
+          return {
+            ...line,
+            modifiers: exists ? withoutGroup : [...withoutGroup, { ...modifier, groupName }],
+          };
+        }
         return {
           ...line,
           modifiers: exists
-            ? line.modifiers.filter((m) => m.name !== modifier.name)
-            : [...line.modifiers, modifier],
+            ? line.modifiers.filter(
+                (m) => !(m.groupName === groupName && m.name === modifier.name)
+              )
+            : [...line.modifiers, { ...modifier, groupName }],
         };
       })
     );
   };
 
+  const selectedTable = tables.find((t) => t.id === selectedTableId);
+
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     setSubmitError(null);
 
+    for (const line of draftLines) {
+      for (const group of line.menuItem.modifierGroups ?? []) {
+        if (
+          group.required &&
+          !line.modifiers.some((m) => m.groupName === group.name)
+        ) {
+          setSubmitError(
+            `Select a "${group.name}" option for ${line.menuItem.name}.`
+          );
+          return;
+        }
+      }
+    }
+
     const payload = {
       tableId: selectedTableId,
-      items: draftLines.map((line) => ({
+      lines: draftLines.map((line) => ({
         menuItemId: line.menuItem.id,
         quantity: line.quantity,
-        modifiers: line.modifiers,
-        notes: line.notes.trim() || undefined,
+        modifiers: line.modifiers.map((m) => ({
+          groupName: m.groupName ?? "Options",
+          optionLabel: m.name,
+        })),
       })),
       notes: ticketNotes.trim() || undefined,
     };
@@ -201,13 +249,19 @@ export function CreateOrderDrawer({
 
     setIsSubmitting(true);
     try {
-      const created = await createOrder(parsed.data);
+      const created = selectedTable?.currentTicketId
+        ? await addOrderLines(selectedTable.currentTicketId, parsed.data.lines)
+        : await createOrder(parsed.data);
+      const enriched: OrderTicket =
+        selectedTable && (!created.tableNumber || created.tableNumber === "?")
+          ? { ...created, tableNumber: selectedTable.number }
+          : created;
       setDraftLines([]);
       setTicketNotes("");
-      onOrderCreated(created);
+      onOrderCreated(enriched);
       onClose();
     } catch (err) {
-      if (err instanceof ApiClientError && (err.status === 409 || err.code === "ITEM_UNAVAILABLE")) {
+      if (err instanceof ApiClientError && err.code === "ITEM_UNAVAILABLE") {
         setSubmitError(
           "One or more selected menu items just sold out. Refresh menu options and remove unavailable items."
         );
@@ -269,7 +323,8 @@ export function CreateOrderDrawer({
                     <option value="">Select a table</option>
                     {tables.map((table) => (
                       <option key={table.id} value={table.id}>
-                        Table {table.number} ({table.status.replace("_", " ")})
+                        Table {table.number} ({table.status.replace("_", " ")}
+                        {table.currentTicketId ? " · add to active ticket" : ""})
                       </option>
                     ))}
                   </select>
@@ -320,11 +375,7 @@ export function CreateOrderDrawer({
                     </p>
                   ) : (
                     <ul className="mt-2 space-y-3">
-                      {draftLines.map((line) => {
-                        const availableModifiers =
-                          line.menuItem.modifierGroups?.flatMap((g) => g.options) ?? [];
-
-                        return (
+                      {draftLines.map((line) => (
                           <li
                             key={line.key}
                             className="rounded-md border border-slate-200 bg-slate-50 p-3"
@@ -361,38 +412,58 @@ export function CreateOrderDrawer({
                               </div>
                             </div>
 
-                            {availableModifiers.length > 0 ? (
-                              <div className="mt-2 flex flex-wrap gap-2">
-                                {availableModifiers.map((mod) => {
-                                  const checked = line.modifiers.some(
-                                    (m) => m.name === mod.name
-                                  );
-                                  return (
-                                    <label
-                                      key={mod.id || mod.name}
-                                      className="inline-flex min-h-11 items-center gap-1.5 rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-800"
-                                    >
-                                      <input
-                                        type="checkbox"
-                                        checked={checked}
-                                        onChange={() =>
-                                          toggleLineModifier(line.key, {
-                                            name: mod.name,
-                                            pricePaise: mod.pricePaise,
-                                          })
-                                        }
-                                      />
-                                      <span>
-                                        {mod.name} (+{formatPaise(mod.pricePaise)})
-                                      </span>
-                                    </label>
-                                  );
-                                })}
+                            {(line.menuItem.modifierGroups ?? []).length > 0 ? (
+                              <div className="mt-2.5 space-y-2">
+                                {(line.menuItem.modifierGroups ?? []).map((group) => (
+                                  <div key={group.name}>
+                                    <p className="text-xs font-medium text-slate-700">
+                                      {group.name}
+                                      {group.required ? " (Required)" : ""}
+                                    </p>
+                                    <div className="mt-1 flex flex-wrap gap-2">
+                                      {group.options.map((mod) => {
+                                        const checked = line.modifiers.some(
+                                          (m) =>
+                                            m.groupName === group.name && m.name === mod.name
+                                        );
+                                        return (
+                                          <label
+                                            key={mod.id || mod.name}
+                                            className="inline-flex min-h-11 items-center gap-1.5 rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-800"
+                                          >
+                                            <input
+                                              type={group.multiSelect ? "checkbox" : "radio"}
+                                              name={`${line.key}-${group.name}`}
+                                              checked={checked}
+                                              onChange={() =>
+                                                toggleLineModifier(
+                                                  line.key,
+                                                  group.name,
+                                                  Boolean(group.multiSelect),
+                                                  {
+                                                    groupName: group.name,
+                                                    name: mod.name,
+                                                    pricePaise: mod.pricePaise,
+                                                  }
+                                                )
+                                              }
+                                            />
+                                            <span>
+                                              {mod.name}
+                                              {mod.pricePaise > 0
+                                                ? ` (+${formatPaise(mod.pricePaise)})`
+                                                : ""}
+                                            </span>
+                                          </label>
+                                        );
+                                      })}
+                                    </div>
+                                  </div>
+                                ))}
                               </div>
                             ) : null}
                           </li>
-                        );
-                      })}
+                      ))}
                     </ul>
                   )}
                 </div>

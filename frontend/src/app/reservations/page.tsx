@@ -43,6 +43,20 @@ const RESERVATION_BADGE: Record<
   completed: { label: "Completed", tone: "neutral" },
 };
 
+const resolveTableNumbers = (
+  resList: ReservationRecord[],
+  tblList: DiningTable[]
+): ReservationRecord[] => {
+  const map = new Map(tblList.map((t) => [t.id, t.number]));
+  return resList.map((item) => {
+    const mapped = map.get(item.tableId);
+    if (mapped && !/^\d+$/.test(item.tableNumber)) {
+      return { ...item, tableNumber: mapped };
+    }
+    return item;
+  });
+};
+
 function ReservationsPageContent() {
   const [reservations, setReservations] = useState<ReservationRecord[]>([]);
   const [tables, setTables] = useState<DiningTable[]>([]);
@@ -81,7 +95,7 @@ function ReservationsPageContent() {
         }),
         fetchTables(),
       ]);
-      setReservations(resList);
+      setReservations(resolveTableNumbers(resList, tblList));
       setTables(tblList);
       setTableId((prev) => prev || tblList[0]?.id || "");
     } catch (err) {
@@ -97,7 +111,7 @@ function ReservationsPageContent() {
       .then(([resList, tblList]) => {
         if (!active) return;
         setTodayYmd(getTodayDateInputValue());
-        setReservations(resList);
+        setReservations(resolveTableNumbers(resList, tblList));
         setTables(tblList);
         setTableId((prev) => prev || tblList[0]?.id || "");
         setError(null);
@@ -135,8 +149,9 @@ function ReservationsPageContent() {
     setBusyId(reservation.id);
     try {
       const updated = await seatReservation(reservation.id);
+      const enriched = resolveTableNumbers([updated], tables)[0];
       setReservations((prev) =>
-        prev.map((entry) => (entry.id === reservation.id ? updated : entry))
+        prev.map((entry) => (entry.id === reservation.id ? enriched : entry))
       );
     } catch (err) {
       setActionError(
@@ -152,8 +167,9 @@ function ReservationsPageContent() {
     setBusyId(reservation.id);
     try {
       const updated = await updateReservationStatus(reservation.id, "cancelled");
+      const enriched = resolveTableNumbers([updated], tables)[0];
       setReservations((prev) =>
-        prev.map((entry) => (entry.id === reservation.id ? updated : entry))
+        prev.map((entry) => (entry.id === reservation.id ? enriched : entry))
       );
     } catch (err) {
       setActionError(
@@ -192,7 +208,8 @@ function ReservationsPageContent() {
     setIsSubmitting(true);
     try {
       const created = await createReservation(parsed.data);
-      setReservations((prev) => [created, ...prev]);
+      const enriched = resolveTableNumbers([created], tables)[0];
+      setReservations((prev) => [enriched, ...prev]);
       setGuestName("");
       setGuestPhone("");
       setPartySizeInput("2");

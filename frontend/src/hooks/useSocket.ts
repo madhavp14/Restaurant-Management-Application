@@ -15,6 +15,8 @@ export const POLLING_FALLBACK_INTERVAL_MS = 5000;
 
 export interface UseSocketOptions {
   enabled?: boolean;
+  joinKitchen?: boolean;
+  waiterId?: string;
   onTicketNew?: (payload: TicketSocketEventPayload) => void;
   onTicketUpdated?: (payload: TicketSocketEventPayload) => void;
   onPoll?: () => void | Promise<void>;
@@ -31,19 +33,35 @@ type TicketEventListener = (payload: TicketSocketEventPayload) => void;
 let sharedSocket: Socket | null = null;
 let sharedStatus: SocketConnectionStatus = "connecting";
 let activeConsumers = 0;
+let kitchenJoinConsumers = 0;
 
+const activeWaiterIds = new Map<string, number>();
 const statusListeners = new Set<StatusListener>();
 const ticketNewListeners = new Set<TicketEventListener>();
 const ticketUpdatedListeners = new Set<TicketEventListener>();
 
-function getSocketBaseUrl(): string {
+function emitRoomSubscriptions(socket: Socket | null) {
+  if (!socket || !socket.connected || typeof socket.emit !== "function") {
+    return;
+  }
+  if (kitchenJoinConsumers > 0) {
+    socket.emit("join:kitchen");
+  }
+  for (const [id, count] of activeWaiterIds.entries()) {
+    if (count > 0 && id) {
+      socket.emit("join:waiter", id);
+    }
+  }
+}
+
+export function getSocketBaseUrl(): string {
   const configured =
     process.env.NEXT_PUBLIC_SOCKET_URL?.trim() ||
     process.env.NEXT_PUBLIC_API_URL?.trim();
   if (!configured) {
     return typeof window !== "undefined" ? window.location.origin : "";
   }
-  return configured.replace(/\/+$/, "");
+  return configured.replace(/\/api\/?$/i, "").replace(/\/+$/, "");
 }
 
 function broadcastStatus(next: SocketConnectionStatus) {
@@ -80,6 +98,7 @@ function ensureSharedSocket(): Socket | null {
 
   socket.on("connect", () => {
     broadcastStatus("connected");
+    emitRoomSubscriptions(socket);
   });
 
   socket.on("disconnect", (reason) => {
@@ -103,6 +122,7 @@ function ensureSharedSocket(): Socket | null {
 
   socket.io.on("reconnect", () => {
     broadcastStatus("connected");
+    emitRoomSubscriptions(socket);
   });
 
   socket.io.on("reconnect_failed", () => {
@@ -153,6 +173,8 @@ export function resetSharedSocketForTests() {
     sharedSocket = null;
   }
   activeConsumers = 0;
+  kitchenJoinConsumers = 0;
+  activeWaiterIds.clear();
   sharedStatus = "connecting";
   statusListeners.clear();
   ticketNewListeners.clear();
@@ -160,7 +182,14 @@ export function resetSharedSocketForTests() {
 }
 
 export function useSocket(options: UseSocketOptions = {}): UseSocketResult {
-  const { enabled = true, onTicketNew, onTicketUpdated, onPoll } = options;
+  const {
+    enabled = true,
+    joinKitchen = false,
+    waiterId,
+    onTicketNew,
+    onTicketUpdated,
+    onPoll,
+  } = options;
 
   const [status, setStatus] = useState<SocketConnectionStatus>(
     enabled ? sharedStatus : "disconnected"
@@ -182,6 +211,13 @@ export function useSocket(options: UseSocketOptions = {}): UseSocketResult {
     }
 
     activeConsumers += 1;
+    if (joinKitchen) {
+      kitchenJoinConsumers += 1;
+    }
+    if (waiterId) {
+      activeWaiterIds.set(waiterId, (activeWaiterIds.get(waiterId) ?? 0) + 1);
+    }
+
     const socket = ensureSharedSocket();
 
     const handleStatus: StatusListener = (nextStatus) => {
@@ -200,6 +236,7 @@ export function useSocket(options: UseSocketOptions = {}): UseSocketResult {
     ticketNewListeners.add(handleNew);
     ticketUpdatedListeners.add(handleUpdated);
     if (socket?.connected) {
+      emitRoomSubscriptions(socket);
       queueMicrotask(() => setStatus("connected"));
     }
 
@@ -207,10 +244,18 @@ export function useSocket(options: UseSocketOptions = {}): UseSocketResult {
       statusListeners.delete(handleStatus);
       ticketNewListeners.delete(handleNew);
       ticketUpdatedListeners.delete(handleUpdated);
+      if (joinKitchen) {
+        kitchenJoinConsumers = Math.max(0, kitchenJoinConsumers - 1);
+      }
+      if (waiterId) {
+        const next = Math.max(0, (activeWaiterIds.get(waiterId) ?? 1) - 1);
+        if (next === 0) activeWaiterIds.delete(waiterId);
+        else activeWaiterIds.set(waiterId, next);
+      }
       activeConsumers = Math.max(0, activeConsumers - 1);
       releaseSharedSocketIfUnused();
     };
-  }, [enabled]);
+  }, [enabled, joinKitchen, waiterId]);
 
   const effectiveStatus: SocketConnectionStatus = enabled ? status : "disconnected";
   const isPollingFallback =

@@ -73,15 +73,22 @@ export function PaymentForm({
   isSubmitting?: boolean;
   onSubmitPayment: (payload: SubmitPaymentInput) => Promise<void>;
 }) {
-  const [selectedSplitId, setSelectedSplitId] = useState<string>("");
+  const unpaidSplits = bill.splits.filter((split) => !split.paid);
+  const [selectedSplitId, setSelectedSplitId] = useState<string>(
+    () => unpaidSplits[0]?.id ?? ""
+  );
   const [customAmountRupees, setCustomAmountRupees] = useState<string | null>(null);
   const [method, setMethod] = useState<PaymentMethod>("upi");
   const [reference, setReference] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  const amountRupees = customAmountRupees ?? formatPaiseAsInput(bill.remainingPaise);
-  const unpaidSplits = bill.splits.filter((split) => !split.paid);
+  const activeSplit =
+    unpaidSplits.find((split) => split.id === selectedSplitId) ?? unpaidSplits[0];
+  const defaultAmountPaise = activeSplit
+    ? Math.min(activeSplit.amountPaise, bill.remainingPaise)
+    : bill.remainingPaise;
+  const amountRupees = customAmountRupees ?? formatPaiseAsInput(defaultAmountPaise);
   const isPaidInFull = bill.status === "paid" || bill.remainingPaise <= 0;
 
   const handleSelectSplit = (splitId: string) => {
@@ -122,12 +129,11 @@ export function PaymentForm({
       return;
     }
 
-    const chosenSplit = unpaidSplits.find((split) => split.id === selectedSplitId);
+    const chosenSplit = activeSplit;
     const payload: SubmitPaymentInput = {
-      amountPaise,
+      splitIndex: chosenSplit?.index ?? 0,
+      amount: amountPaise,
       method,
-      splitId: chosenSplit?.id,
-      payerLabel: chosenSplit?.label,
       reference: reference.trim() || undefined,
     };
 
@@ -182,13 +188,10 @@ export function PaymentForm({
             <select
               id="payment-split-select"
               disabled={isPaidInFull}
-              value={selectedSplitId}
+              value={activeSplit?.id ?? ""}
               onChange={(event) => handleSelectSplit(event.target.value)}
               className="mt-1.5 min-h-11 w-full rounded-md border border-[#cfc9c0] bg-white py-2 pl-3 pr-10 text-sm font-medium text-[#141413]"
             >
-              <option value="">
-                Full Remaining Balance ({formatPaise(bill.remainingPaise)})
-              </option>
               {unpaidSplits.map((split) => (
                 <option key={split.id} value={split.id}>
                   {split.label} ({formatPaise(split.amountPaise)})

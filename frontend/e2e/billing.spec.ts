@@ -55,52 +55,73 @@ test.describe("Billing & Split Payment (/billing)", () => {
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify({ success: true, data: [currentBill] }),
+        body: JSON.stringify({ success: true, data: { bills: [currentBill] } }),
+      });
+    });
+
+    await page.route("**/api/payments*", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ success: true, data: { payments: currentBill.payments } }),
       });
     });
 
     await page.route("**/api/bills/*/split", async (route) => {
-      const body = route.request().postDataJSON() as {
-        splits: Array<{ label: string; amountPaise: number }>;
-      };
-      currentBill = {
-        ...currentBill,
-        splits: body.splits.map((split, idx) => ({
+      const body = route.request().postDataJSON() as
+        | { mode: "equal"; count: number }
+        | { mode: "by_item"; splits: Array<{ label: string; amount: number }> };
+      let nextSplits: Array<{ id: string; label: string; amountPaise: number; paid: boolean }>;
+      if (body.mode === "equal") {
+        const base = Math.floor(currentBill.totalPaise / body.count);
+        const rem = currentBill.totalPaise % body.count;
+        nextSplits = Array.from({ length: body.count }, (_, idx) => ({
+          id: `sp-${idx + 1}`,
+          label: `Split ${idx + 1}`,
+          amountPaise: idx < rem ? base + 1 : base,
+          paid: false,
+        }));
+      } else {
+        nextSplits = body.splits.map((split, idx) => ({
           id: `sp-${idx + 1}`,
           label: split.label,
-          amountPaise: split.amountPaise,
+          amountPaise: split.amount,
           paid: false,
-        })),
+        }));
+      }
+      currentBill = {
+        ...currentBill,
+        splits: nextSplits,
       };
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify({ success: true, data: currentBill }),
+        body: JSON.stringify({ success: true, data: { bill: currentBill } }),
       });
     });
 
-    await page.route("**/api/payments", async (route) => {
+    await page.route("**/api/bills/*/payments", async (route) => {
       const body = route.request().postDataJSON() as {
-        amountPaise: number;
+        splitIndex: number;
+        amount: number;
         method: string;
-        splitId?: string;
       };
-      const nextPaid = currentBill.paidPaise + body.amountPaise;
+      const nextPaid = currentBill.paidPaise + body.amount;
       const nextRemaining = Math.max(0, currentBill.totalPaise - nextPaid);
       currentBill = {
         ...currentBill,
         paidPaise: nextPaid,
         remainingPaise: nextRemaining,
         status: nextRemaining === 0 ? "paid" : "partial",
-        splits: currentBill.splits.map((split) =>
-          split.id === body.splitId ? { ...split, paid: true } : split
+        splits: currentBill.splits.map((split, idx) =>
+          idx === body.splitIndex ? { ...split, paid: true } : split
         ),
         payments: [
           ...currentBill.payments,
           {
             id: `pay-${currentBill.payments.length + 1}`,
             billId: currentBill.id,
-            amountPaise: body.amountPaise,
+            amountPaise: body.amount,
             method: body.method,
             status: "completed",
             createdAt: "2026-12-23T10:20:00.000Z",

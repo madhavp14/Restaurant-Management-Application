@@ -70,7 +70,10 @@ export interface DiningTable {
 }
 
 export const createTableSchema = z.object({
-  number: z.string().trim().min(1, "Table number is required").max(20),
+  number: z
+    .string()
+    .trim()
+    .regex(/^[1-9]\d*$/, "Table number must be a positive whole number"),
   capacity: z.number().int().min(1, "Capacity must be at least 1").max(30),
   section: z.string().trim().max(40).optional(),
 });

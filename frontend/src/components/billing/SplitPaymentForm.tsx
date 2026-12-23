@@ -77,18 +77,21 @@ export function SplitPaymentForm({
       }
     }
 
-    const extraChargesPaise = Math.max(0, bill.totalPaise - bill.subtotalPaise);
-    const chargeShares =
-      extraChargesPaise > 0
-        ? splitPaiseEqually(extraChargesPaise, guestCount)
-        : Array.from({ length: guestCount }, () => 0);
+    const itemsSumPaise = sumPaise(bill.items.map((i) => i.lineTotalPaise));
+    const netAdjustmentPaise = bill.totalPaise - itemsSumPaise;
+    const adjustmentShares =
+      netAdjustmentPaise > 0
+        ? splitPaiseEqually(netAdjustmentPaise, guestCount)
+        : netAdjustmentPaise < 0
+          ? splitPaiseEqually(Math.abs(netAdjustmentPaise), guestCount).map((v) => -v)
+          : Array.from({ length: guestCount }, () => 0);
 
     return itemBuckets.map((bucket, idx) => ({
       label: `Guest ${idx + 1}`,
-      amountPaise: bucket.itemsTotalPaise + chargeShares[idx],
+      amountPaise: Math.max(0, bucket.itemsTotalPaise + adjustmentShares[idx]),
       itemIds: bucket.itemIds,
     }));
-  }, [bill.items, bill.subtotalPaise, bill.totalPaise, guestCount, itemAssignments]);
+  }, [bill.items, bill.totalPaise, guestCount, itemAssignments]);
 
   const unassignedCount = useMemo(() => {
     return bill.items.filter((item) => {
@@ -126,14 +129,18 @@ export function SplitPaymentForm({
       }));
   }, [bill.totalPaise, byItemAllocations, equalShares, mode]);
 
-  const isDisabled = bill.status === "paid" || bill.remainingPaise <= 0;
+  const isDisabled = bill.status !== "unpaid" || bill.remainingPaise <= 0;
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     setValidationError(null);
 
     if (isDisabled) {
-      setValidationError("This bill is already paid in full.");
+      setValidationError(
+        bill.status === "paid" || bill.remainingPaise <= 0
+          ? "This bill is already paid in full."
+          : "Cannot re-split a bill after a partial payment has been recorded."
+      );
       return;
     }
 
@@ -143,19 +150,16 @@ export function SplitPaymentForm({
         return;
       }
 
-      const payload: SplitBillRequest = {
-        mode: "equal",
-        splits: equalShares.map((amountPaise, idx) => ({
-          label: `Guest ${idx + 1}`,
-          amountPaise,
-        })),
-      };
-
-      const totalAllocated = sumPaise(payload.splits.map((s) => s.amountPaise));
+      const totalAllocated = sumPaise(equalShares);
       if (totalAllocated !== bill.totalPaise) {
         setValidationError("Equal split total does not match the bill total.");
         return;
       }
+
+      const payload: SplitBillRequest = {
+        mode: "equal",
+        count: parsedEqualCount,
+      };
 
       const parsed = splitBillRequestSchema.safeParse(payload);
       if (!parsed.success) {
@@ -190,7 +194,10 @@ export function SplitPaymentForm({
 
     const payload: SplitBillRequest = {
       mode: "by_item",
-      splits: nonEmptySplits,
+      splits: nonEmptySplits.map((entry) => ({
+        label: entry.label,
+        amount: entry.amountPaise,
+      })),
     };
 
     const parsed = splitBillRequestSchema.safeParse(payload);

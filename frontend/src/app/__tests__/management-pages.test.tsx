@@ -16,7 +16,7 @@ const pushMock = vi.fn();
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/menu",
-  useRouter: () => ({ push: pushMock }),
+  useRouter: () => ({ push: pushMock, replace: pushMock }),
 }));
 
 vi.mock("socket.io-client", () => ({
@@ -87,6 +87,21 @@ describe("Kavya Frontend Modules (Forms, Empty & Error States)", () => {
         password: "secret123",
       });
       expect(pushMock).toHaveBeenCalledWith("/dashboard");
+    });
+  });
+
+  it("does not show dashboard or orders shortcuts on the login form", () => {
+    renderWithProviders(<LoginPage />, { user: null });
+
+    expect(screen.queryByRole("link", { name: "Open Dashboard" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Go to Orders" })).not.toBeInTheDocument();
+  });
+
+  it("redirects anonymous staff shell visits to login", async () => {
+    renderWithProviders(<MenuPage />, { user: null });
+
+    await waitFor(() => {
+      expect(pushMock).toHaveBeenCalledWith("/login?next=%2Fmenu");
     });
   });
 
