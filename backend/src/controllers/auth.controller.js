@@ -17,14 +17,14 @@ const cookieOptions = {
 const register = asyncHandler(async (req, res) => {
   const { user, token } = await authService.registerDiner(req.body);
   res.cookie(COOKIE_NAME, token, cookieOptions);
-  sendSuccess(res, { user }, 201);
+  sendSuccess(res, { user, token }, 201);
 });
 
 // POST /api/auth/login — verify credentials and set the session cookie.
 const login = asyncHandler(async (req, res) => {
   const { user, token } = await authService.login(req.body);
   res.cookie(COOKIE_NAME, token, cookieOptions);
-  sendSuccess(res, { user });
+  sendSuccess(res, { user, token });
 });
 
 // POST /api/auth/logout — clear the session cookie.

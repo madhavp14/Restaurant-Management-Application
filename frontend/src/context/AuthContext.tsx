@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { ApiClientError, requestJson } from "@/lib/api";
+import { ApiClientError, requestJson, setAuthToken } from "@/lib/api";
 
 export type UserRole = "diner" | "waiter" | "kitchen" | "manager";
 
@@ -85,6 +85,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (err) {
       // Unauthenticated 401/403 or offline auth check leaves user signed out without blocking public routes.
       if (err instanceof ApiClientError && (err.status === 401 || err.status === 403)) {
+        setAuthToken(null);
         setUser(null);
         return null;
       }
@@ -123,6 +124,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       method: "POST",
       body: JSON.stringify(credentials),
     });
+    if (data && typeof data === "object" && typeof (data as Record<string, unknown>).token === "string") {
+      setAuthToken((data as Record<string, unknown>).token as string);
+    }
     const normalized = normalizeAuthUser(data);
     if (!normalized) {
       throw new Error("Invalid user response from login endpoint.");
@@ -136,6 +140,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       method: "POST",
       body: JSON.stringify(payload),
     });
+    if (data && typeof data === "object" && typeof (data as Record<string, unknown>).token === "string") {
+      setAuthToken((data as Record<string, unknown>).token as string);
+    }
     const normalized = normalizeAuthUser(data);
     if (!normalized) {
       throw new Error("Invalid user response from registration endpoint.");
@@ -148,6 +155,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await requestJson<unknown>("/api/auth/logout", { method: "POST" });
     } finally {
+      setAuthToken(null);
       setUser(null);
     }
   }, []);

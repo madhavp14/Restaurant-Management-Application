@@ -6,9 +6,15 @@ const asyncHandler = require('../utils/asyncHandler');
 
 const COOKIE_NAME = 'token';
 
-// Verifies the JWT stored in the httpOnly cookie and attaches req.user.
+// Verifies the JWT from the httpOnly cookie (preferred) or Bearer header fallback
+// (needed when browsers block cross-site cookies between Vercel and Render).
 const auth = asyncHandler(async (req, res, next) => {
-  const token = req.cookies?.[COOKIE_NAME];
+  const authHeader = req.headers.authorization;
+  const bearerToken =
+    typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
+      ? authHeader.slice(7).trim()
+      : null;
+  const token = req.cookies?.[COOKIE_NAME] || bearerToken;
   if (!token) {
     throw new AppError(401, 'UNAUTHORIZED', 'Authentication required');
   }
