@@ -160,20 +160,6 @@ export default function LoginPage() {
           </Button>
         </form>
 
-        <div className="mt-5 flex items-center justify-between border-t border-[#f0ede8] pt-4 text-xs text-[#5c5955]">
-          <Link
-            href="/dashboard"
-            className="inline-flex min-h-11 items-center font-medium text-[#141413] hover:text-[#c2410c]"
-          >
-            Open Dashboard
-          </Link>
-          <Link
-            href="/orders"
-            className="inline-flex min-h-11 items-center font-medium text-[#141413] hover:text-[#c2410c]"
-          >
-            Go to Orders
-          </Link>
-        </div>
       </main>
     </div>
   );

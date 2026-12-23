@@ -16,6 +16,7 @@ export function OrderList({
   onOpenCreateOrder,
   onSelectOrder,
   onAdvanceStatus,
+  canAdvanceOrder,
 }: {
   orders: OrderTicket[];
   isLoading: boolean;
@@ -28,6 +29,7 @@ export function OrderList({
   onOpenCreateOrder?: () => void;
   onSelectOrder?: (order: OrderTicket) => void;
   onAdvanceStatus?: (order: OrderTicket, nextStatus: OrderStatus) => void;
+  canAdvanceOrder?: (order: OrderTicket, nextStatus: OrderStatus) => boolean;
 }) {
   if (isLoading) {
     return <LoadingState label="Loading restaurant orders..." cardCount={3} />;
@@ -67,16 +69,21 @@ export function OrderList({
 
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-      {orders.map((order) => (
-        <OrderCard
-          key={order.id}
-          order={order}
-          isSelected={selectedOrderId === order.id}
-          isUpdating={updatingOrderId === order.id}
-          onSelect={onSelectOrder}
-          onAdvanceStatus={onAdvanceStatus}
-        />
-      ))}
+      {orders.map((order) => {
+        const nextStatus = order.status === "new" ? "preparing" : order.status === "preparing" ? "ready" : order.status === "ready" ? "served" : null;
+        const canAdvance = nextStatus && canAdvanceOrder ? canAdvanceOrder(order, nextStatus) : true;
+        return (
+          <OrderCard
+            key={order.id}
+            order={order}
+            isSelected={selectedOrderId === order.id}
+            isUpdating={updatingOrderId === order.id}
+            canAdvance={canAdvance}
+            onSelect={onSelectOrder}
+            onAdvanceStatus={onAdvanceStatus}
+          />
+        );
+      })}
     </div>
   );
 }

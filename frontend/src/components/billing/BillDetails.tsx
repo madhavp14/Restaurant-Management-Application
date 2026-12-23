@@ -81,6 +81,14 @@ export function BillDetails({ bill }: { bill: Bill }) {
               </dd>
             </div>
           ) : null}
+          {bill.discountPaise > 0 ? (
+            <div className="flex justify-between text-green-800">
+              <dt>Discount</dt>
+              <dd className="font-mono tabular-nums">
+                -{formatPaise(bill.discountPaise)}
+              </dd>
+            </div>
+          ) : null}
         </dl>
       </div>
 

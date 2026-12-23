@@ -31,6 +31,7 @@ const SAMPLE_BILL: Bill = {
   ],
   subtotalPaise: 10000,
   taxPaise: 0,
+  discountPaise: 0,
   serviceChargePaise: 0,
   totalPaise: 10000,
   paidPaise: 0,
@@ -64,11 +65,7 @@ describe("SplitPaymentForm & paise reconciliation", () => {
     await user.click(screen.getByRole("button", { name: "Apply Split Allocation" }));
     expect(onApplySplit).toHaveBeenCalledWith({
       mode: "equal",
-      splits: [
-        { label: "Guest 1", amountPaise: 3334 },
-        { label: "Guest 2", amountPaise: 3333 },
-        { label: "Guest 3", amountPaise: 3333 },
-      ],
+      count: 3,
     });
   });
 
@@ -86,8 +83,8 @@ describe("SplitPaymentForm & paise reconciliation", () => {
     expect(onApplySplit).toHaveBeenCalledWith({
       mode: "by_item",
       splits: [
-        { label: "Guest 1", amountPaise: 6000, itemIds: ["bi-1"] },
-        { label: "Guest 2", amountPaise: 4000, itemIds: ["bi-2"] },
+        { label: "Guest 1", amount: 6000 },
+        { label: "Guest 2", amount: 4000 },
       ],
     });
   });

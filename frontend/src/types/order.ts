@@ -19,6 +19,7 @@ export function isValidStatusTransition(from: OrderStatus, to: OrderStatus): boo
 }
 
 export interface OrderItemModifier {
+  groupName?: string;
   name: string;
   pricePaise: number;
 }
@@ -49,6 +50,7 @@ export interface OrderTicket {
   waiterId?: string;
   waiterName?: string;
   status: OrderStatus;
+  rawStatus?: string;
   items: OrderItem[];
   totalPaise: number;
   notes?: string;
@@ -66,6 +68,7 @@ export interface OrderMenuModifierOption {
 export interface OrderMenuModifierGroup {
   name: string;
   required?: boolean;
+  multiSelect?: boolean;
   options: OrderMenuModifierOption[];
 }
 
@@ -83,6 +86,7 @@ export interface OrderTableOption {
   number: string;
   capacity?: number;
   status: "available" | "free" | "reserved" | "occupied" | "needs_cleaning";
+  currentTicketId?: string | null;
 }
 
 export const createOrderLineSchema = z.object({
@@ -91,20 +95,19 @@ export const createOrderLineSchema = z.object({
   modifiers: z
     .array(
       z.object({
-        name: z.string().min(1),
-        pricePaise: z.number().int().nonnegative(),
+        groupName: z.string().min(1),
+        optionLabel: z.string().min(1),
       })
     )
     .default([]),
-  notes: z.string().max(200).optional(),
 });
 
 export const createOrderSchema = z.object({
   tableId: z.string().min(1, "Select a table before placing an order"),
-  items: z
+  lines: z
     .array(createOrderLineSchema)
     .min(1, "Add at least one available menu item"),
-  notes: z.string().max(300).optional(),
+  notes: z.string().max(500).optional(),
 });
 
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;

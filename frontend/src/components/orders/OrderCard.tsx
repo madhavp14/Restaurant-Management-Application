@@ -41,12 +41,14 @@ export function OrderCard({
   order,
   isSelected = false,
   isUpdating = false,
+  canAdvance = true,
   onSelect,
   onAdvanceStatus,
 }: {
   order: OrderTicket;
   isSelected?: boolean;
   isUpdating?: boolean;
+  canAdvance?: boolean;
   onSelect?: (order: OrderTicket) => void;
   onAdvanceStatus?: (order: OrderTicket, nextStatus: OrderStatus) => void;
 }) {
@@ -158,7 +160,7 @@ export function OrderCard({
             </Button>
           ) : null}
 
-          {onAdvanceStatus && nextStatus && nextLabel ? (
+          {canAdvance && onAdvanceStatus && nextStatus && nextLabel ? (
             <Button
               variant="primary"
               size="sm"

@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Suspense, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { parseAsString, parseAsStringLiteral, useQueryState } from "nuqs";
 import { StaffShell } from "@/components/layout/StaffShell";
 import { CreateOrderDrawer } from "@/components/orders/CreateOrderDrawer";
@@ -9,22 +10,57 @@ import { OrderList } from "@/components/orders/OrderList";
 import { OrderStatusBadge } from "@/components/shared/OrderStatusBadge";
 import { LoadingState } from "@/components/shared/ServiceStates";
 import { Button, getButtonClasses } from "@/components/ui";
+import { AuthContext } from "@/context/AuthContext";
 import { useSocket } from "@/hooks/useSocket";
 import { formatPaise, sumPaise } from "@/lib/money";
+import { ApiClientError } from "@/lib/services/api-client";
+import { createBillForTicket } from "@/lib/services/billing-service";
 import { advanceKitchenOrderStatus } from "@/lib/services/kitchen-service";
-import { fetchOrders } from "@/lib/services/order-service";
+import { fetchOrders, fetchOrderTableOptions } from "@/lib/services/order-service";
 import { ORDER_STATUSES, type OrderStatus, type OrderTicket } from "@/types/order";
 
 const ORDER_FILTER_VALUES = ["all", ...ORDER_STATUSES] as const;
 type FilterValue = (typeof ORDER_FILTER_VALUES)[number];
 
-function upsertTicket(list: OrderTicket[], incoming: OrderTicket): OrderTicket[] {
-  const index = list.findIndex((item) => item.id === incoming.id);
+function resolveTableNumbers(
+  list: OrderTicket[],
+  tableMap: Record<string, string>
+): OrderTicket[] {
+  return list.map((order) => {
+    const mapped = tableMap[order.tableId];
+    if (mapped && !/^\d+$/.test(order.tableNumber)) {
+      return { ...order, tableNumber: mapped };
+    }
+    return order;
+  });
+}
+
+function upsertTicket(
+  list: OrderTicket[],
+  incoming: OrderTicket,
+  tableMap: Record<string, string> = {}
+): OrderTicket[] {
+  const mappedTable = tableMap[incoming.tableId];
+  const normalizedIncoming: OrderTicket =
+    mappedTable && !/^\d+$/.test(incoming.tableNumber)
+      ? { ...incoming, tableNumber: mappedTable }
+      : incoming;
+
+  const index = list.findIndex((item) => item.id === normalizedIncoming.id);
   if (index === -1) {
-    return [incoming, ...list];
+    return [normalizedIncoming, ...list];
   }
+  const existing = list[index];
+  const merged: OrderTicket = {
+    ...normalizedIncoming,
+    tableNumber:
+      /^\d+$/.test(existing.tableNumber) && !/^\d+$/.test(normalizedIncoming.tableNumber)
+        ? existing.tableNumber
+        : normalizedIncoming.tableNumber,
+    waiterName: normalizedIncoming.waiterName || existing.waiterName,
+  };
   const next = [...list];
-  next[index] = incoming;
+  next[index] = merged;
   return next;
 }
 
@@ -37,7 +73,10 @@ const FILTER_ACCENT_BAR: Record<FilterValue, string> = {
 };
 
 function OrdersPageContent() {
+  const router = useRouter();
+  const auth = useContext(AuthContext);
   const [orders, setOrders] = useState<OrderTicket[]>([]);
+  const [tableMap, setTableMap] = useState<Record<string, string>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useQueryState(
@@ -53,14 +92,23 @@ function OrdersPageContent() {
     parseAsString.withDefault("")
   );
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
+  const [isGeneratingBill, setIsGeneratingBill] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
 
   const loadOrders = useCallback(async () => {
     setError(null);
     try {
-      const data = await fetchOrders();
-      setOrders(data);
+      const [data, tables] = await Promise.all([
+        fetchOrders(),
+        fetchOrderTableOptions().catch(() => []),
+      ]);
+      const nextMap: Record<string, string> = {};
+      for (const tbl of tables) {
+        if (tbl.id && tbl.number) nextMap[tbl.id] = tbl.number;
+      }
+      setTableMap((prev) => ({ ...prev, ...nextMap }));
+      setOrders(resolveTableNumbers(data, nextMap));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load orders.");
     } finally {
@@ -75,12 +123,16 @@ function OrdersPageContent() {
 
   useEffect(() => {
     let active = true;
-    fetchOrders()
-      .then((data) => {
-        if (active) {
-          setOrders(data);
-          setError(null);
+    Promise.all([fetchOrders(), fetchOrderTableOptions().catch(() => [])])
+      .then(([data, tables]) => {
+        if (!active) return;
+        const nextMap: Record<string, string> = {};
+        for (const tbl of tables) {
+          if (tbl.id && tbl.number) nextMap[tbl.id] = tbl.number;
         }
+        setTableMap(nextMap);
+        setOrders(resolveTableNumbers(data, nextMap));
+        setError(null);
       })
       .catch((err) => {
         if (active) {
@@ -98,11 +150,13 @@ function OrdersPageContent() {
   }, []);
 
   useSocket({
+    joinKitchen: true,
+    waiterId: auth?.user?.id,
     onTicketNew: ({ ticket }) => {
-      setOrders((prev) => upsertTicket(prev, ticket));
+      setOrders((prev) => upsertTicket(prev, ticket, tableMap));
     },
     onTicketUpdated: ({ ticket }) => {
-      setOrders((prev) => upsertTicket(prev, ticket));
+      setOrders((prev) => upsertTicket(prev, ticket, tableMap));
     },
     onPoll: loadOrders,
   });
@@ -155,18 +209,52 @@ function OrdersPageContent() {
     [orders, selectedOrderId]
   );
 
+  const canAdvanceOrder = useCallback(
+    (_order: OrderTicket, nextStatus: OrderStatus) => {
+      const role = auth?.user?.role;
+      if (!role) return true;
+      if (nextStatus === "preparing" || nextStatus === "ready") {
+        return role === "kitchen" || role === "manager";
+      }
+      if (nextStatus === "served") {
+        return role === "waiter" || role === "manager";
+      }
+      return false;
+    },
+    [auth?.user?.role]
+  );
+
   const handleAdvanceStatus = async (order: OrderTicket, nextStatus: OrderStatus) => {
     setActionError(null);
     setUpdatingOrderId(order.id);
     try {
       const updated = await advanceKitchenOrderStatus(order.id, order.status, nextStatus);
-      setOrders((prev) => upsertTicket(prev, updated));
+      setOrders((prev) => upsertTicket(prev, updated, tableMap));
     } catch (err) {
       setActionError(
         err instanceof Error ? err.message : "Could not update order status."
       );
     } finally {
       setUpdatingOrderId(null);
+    }
+  };
+
+  const handleGenerateBill = async (order: OrderTicket) => {
+    setActionError(null);
+    setIsGeneratingBill(true);
+    try {
+      const bill = await createBillForTicket(order.id);
+      router.push(`/billing?billId=${encodeURIComponent(bill.id)}`);
+    } catch (err) {
+      if (err instanceof ApiClientError && err.code === "BILL_ALREADY_EXISTS") {
+        router.push(`/billing?ticketId=${encodeURIComponent(order.id)}`);
+        return;
+      }
+      setActionError(
+        err instanceof Error ? err.message : "Could not generate bill."
+      );
+    } finally {
+      setIsGeneratingBill(false);
     }
   };
 
@@ -324,6 +412,7 @@ function OrdersPageContent() {
           void setSelectedOrderId(selectedOrderId === order.id ? null : order.id)
         }
         onAdvanceStatus={handleAdvanceStatus}
+        canAdvanceOrder={canAdvanceOrder}
       />
 
       {selectedOrder ? (
@@ -348,6 +437,19 @@ function OrdersPageContent() {
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <OrderStatusBadge status={selectedOrder.status} size="md" />
+              {selectedOrder.rawStatus !== "settled" &&
+              selectedOrder.rawStatus !== "cancelled" &&
+              (!auth?.user ||
+                auth.user.role === "waiter" ||
+                auth.user.role === "manager") ? (
+                <Button
+                  variant="accent"
+                  disabled={isGeneratingBill}
+                  onClick={() => void handleGenerateBill(selectedOrder)}
+                >
+                  {isGeneratingBill ? "Generating Bill..." : "Generate Bill"}
+                </Button>
+              ) : null}
               <Link
                 href={`/billing?ticketId=${encodeURIComponent(selectedOrder.id)}`}
                 className={getButtonClasses({ variant: "primary" })}
@@ -398,7 +500,7 @@ function OrdersPageContent() {
         isOpen={isCreateOpen}
         onClose={() => setIsCreateOpen(false)}
         onOrderCreated={(ticket) => {
-          setOrders((prev) => upsertTicket(prev, ticket));
+          setOrders((prev) => upsertTicket(prev, ticket, tableMap));
         }}
       />
     </div>

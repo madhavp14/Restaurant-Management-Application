@@ -38,7 +38,7 @@ function InventoryPageContent() {
 
   const [addOpen, setAddOpen] = useState(false);
   const [newName, setNewName] = useState("");
-  const [newUnit, setNewUnit] = useState("kg");
+  const [newUnit, setNewUnit] = useState("g");
   const [newQty, setNewQty] = useState("0");
   const [newThreshold, setNewThreshold] = useState("5");
   const [createError, setCreateError] = useState<string | null>(null);
@@ -308,14 +308,16 @@ function InventoryPageContent() {
               <label htmlFor="ing-unit" className="block text-sm font-medium text-[#141413]">
                 Unit
               </label>
-              <input
+              <select
                 id="ing-unit"
-                type="text"
                 value={newUnit}
                 onChange={(e) => setNewUnit(e.target.value)}
-                placeholder="kg, L, pcs"
-                className="mt-1.5 min-h-11 w-full rounded-md border border-[#cfc9c0] px-3 py-2 text-sm"
-              />
+                className="mt-1.5 min-h-11 w-full rounded-md border border-[#cfc9c0] bg-white py-2 pl-3 pr-8 text-sm text-[#141413]"
+              >
+                <option value="g">g (grams)</option>
+                <option value="ml">ml (milliliters)</option>
+                <option value="pcs">pcs (pieces)</option>
+              </select>
             </div>
             <div>
               <label htmlFor="ing-qty" className="block text-sm font-medium text-[#141413]">

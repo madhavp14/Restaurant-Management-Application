@@ -69,7 +69,7 @@ test.describe("Order Management (/orders)", () => {
       if (route.request().method() === "POST") {
         const body = route.request().postDataJSON() as {
           tableId: string;
-          items: Array<{ menuItemId: string; quantity: number }>;
+          lines: Array<{ menuItemId: string; quantity: number }>;
         };
         const created = {
           id: "ord-103",
@@ -77,28 +77,27 @@ test.describe("Order Management (/orders)", () => {
           tableId: body.tableId,
           tableNumber: "3",
           waiterName: "Aarav",
-          status: "new",
-          items: [
+          status: "open",
+          lines: [
             {
-              id: "line-3",
+              _id: "line-3",
               menuItemId: "menu-1",
               nameSnapshot: "Paneer Tikka",
-              quantity: body.items[0]?.quantity ?? 1,
-              priceSnapshotPaise: 25000,
+              quantity: body.lines[0]?.quantity ?? 1,
+              priceSnapshot: 25000,
               modifiers: [],
-              status: "new",
+              lineStatus: "new",
             },
           ],
-          totalPaise: 25000,
-          statusHistory: [{ status: "new", changedAt: "2026-12-23T10:05:00.000Z" }],
+          statusHistory: [{ status: "open", at: "2026-12-23T10:05:00.000Z" }],
           createdAt: "2026-12-23T10:05:00.000Z",
           updatedAt: "2026-12-23T10:05:00.000Z",
         };
-        orders.unshift(created);
+        orders.unshift(created as unknown as (typeof orders)[number]);
         await route.fulfill({
           status: 201,
           contentType: "application/json",
-          body: JSON.stringify({ success: true, data: created }),
+          body: JSON.stringify({ success: true, data: { ticket: created } }),
         });
       }
     });

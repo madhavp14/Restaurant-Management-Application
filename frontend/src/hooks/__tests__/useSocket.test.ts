@@ -2,6 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   POLLING_FALLBACK_INTERVAL_MS,
+  getSocketBaseUrl,
   resetSharedSocketForTests,
   useSocket,
 } from "@/hooks/useSocket";
@@ -34,6 +35,7 @@ const mockSocketState = vi.hoisted(() => {
     }),
     connect: vi.fn(),
     disconnect: vi.fn(),
+    emit: vi.fn(),
     io: {
       on: vi.fn((event: string, fn: Handler) => {
         if (!managerHandlers.has(event)) managerHandlers.set(event, new Set());
@@ -72,7 +74,15 @@ describe("useSocket", () => {
 
   afterEach(() => {
     resetSharedSocketForTests();
+    vi.unstubAllEnvs();
     vi.useRealTimers();
+  });
+
+  it("uses backend origin when API URL includes its /api prefix", () => {
+    vi.stubEnv("NEXT_PUBLIC_SOCKET_URL", "");
+    vi.stubEnv("NEXT_PUBLIC_API_URL", "https://api.example.test/api/");
+
+    expect(getSocketBaseUrl()).toBe("https://api.example.test");
   });
 
   it("establishes a single shared socket connection and forwards ticket events", () => {
@@ -155,6 +165,23 @@ describe("useSocket", () => {
       vi.advanceTimersByTime(POLLING_FALLBACK_INTERVAL_MS * 2);
     });
     expect(onPoll).toHaveBeenCalledTimes(2);
+
+    unmount();
+  });
+
+  it("joins kitchen and waiter Socket.io rooms when requested", () => {
+    mockSocketState.mockSocket.emit.mockClear();
+    const { unmount } = renderHook(() =>
+      useSocket({ joinKitchen: true, waiterId: "w-42" })
+    );
+
+    act(() => {
+      mockSocketState.mockSocket.connected = true;
+      mockSocketState.mockSocket.__trigger("connect");
+    });
+
+    expect(mockSocketState.mockSocket.emit).toHaveBeenCalledWith("join:kitchen");
+    expect(mockSocketState.mockSocket.emit).toHaveBeenCalledWith("join:waiter", "w-42");
 
     unmount();
   });

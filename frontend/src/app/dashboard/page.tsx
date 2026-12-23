@@ -127,6 +127,11 @@ export default function DashboardPage() {
     };
   }, []);
 
+  const tableNumberMap = useMemo(
+    () => new Map(tables.map((t) => [t.id, t.number])),
+    [tables]
+  );
+
   const activeOrders = useMemo(
     () => orders.filter((order) => order.status !== "served"),
     [orders]
@@ -300,7 +305,7 @@ export default function DashboardPage() {
                             {booking.guestName} · Party of {booking.partySize}
                           </p>
                           <p className="font-mono text-xs text-[#5c5955]">
-                            Table {booking.tableNumber} ·{" "}
+                            Table {tableNumberMap.get(booking.tableId) ?? booking.tableNumber} ·{" "}
                             {new Date(booking.reservationTime).toLocaleTimeString("en-IN", {
                               hour: "2-digit",
                               minute: "2-digit",

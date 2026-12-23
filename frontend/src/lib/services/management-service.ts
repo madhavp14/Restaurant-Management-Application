@@ -45,11 +45,18 @@ function normalizeModifierGroups(raw: unknown): MenuModifierGroup[] {
             .filter((opt): opt is Record<string, unknown> => Boolean(opt && typeof opt === "object"))
             .map((opt, idx) => ({
               id: String(opt._id ?? opt.id ?? `opt-${idx + 1}`),
-              name: String(opt.name ?? "Option"),
-              pricePaise: toInt(opt.pricePaise ?? opt.priceDelta ?? opt.price),
+              name: String(opt.label ?? opt.name ?? "Option"),
+              pricePaise: toInt(opt.pricePaise ?? opt.extraPrice ?? opt.priceDelta ?? opt.price),
             }))
         : [],
     }));
+}
+
+function unwrapKey(data: unknown, key: string): unknown {
+  if (data && typeof data === "object" && key in (data as Record<string, unknown>)) {
+    return (data as Record<string, unknown>)[key];
+  }
+  return data;
 }
 
 export function normalizeMenuItem(raw: unknown): MenuItemRecord {
@@ -92,20 +99,31 @@ export function normalizeReservation(raw: unknown): ReservationRecord {
   const tableObj =
     rec.table && typeof rec.table === "object"
       ? (rec.table as Record<string, unknown>)
-      : null;
+      : rec.tableId && typeof rec.tableId === "object"
+        ? (rec.tableId as Record<string, unknown>)
+        : null;
   const rawStatus =
     typeof rec.status === "string" ? rec.status.toLowerCase() : "confirmed";
   const status: ReservationStatus =
-    rawStatus === "seated" ||
-    rawStatus === "cancelled" ||
-    rawStatus === "completed" ||
-    rawStatus === "confirmed"
-      ? rawStatus
-      : "confirmed";
+    rawStatus === "booked" || rawStatus === "confirmed"
+      ? "confirmed"
+      : rawStatus === "seated"
+        ? "seated"
+        : rawStatus === "cancelled" || rawStatus === "no_show"
+          ? "cancelled"
+          : rawStatus === "completed"
+            ? "completed"
+            : "confirmed";
 
-  const tableId = String(rec.tableId ?? tableObj?._id ?? tableObj?.id ?? "");
+  const tableId =
+    typeof rec.tableId === "string"
+      ? rec.tableId
+      : String(tableObj?._id ?? tableObj?.id ?? "");
   const tableNumber = String(
-    rec.tableNumber ?? tableObj?.number ?? tableObj?.label ?? (tableId || "?")
+    rec.tableNumber ??
+      tableObj?.number ??
+      tableObj?.label ??
+      (tableId ? tableId.slice(-4).toUpperCase() : "?")
   );
 
   return {
@@ -119,7 +137,7 @@ export function normalizeReservation(raw: unknown): ReservationRecord {
           : undefined,
     partySize: Math.max(1, toInt(rec.partySize, 2)),
     reservationTime: String(
-      rec.reservationTime ?? rec.reservedFor ?? rec.createdAt ?? new Date().toISOString()
+      rec.reservationTime ?? rec.dateTime ?? rec.reservedFor ?? rec.createdAt ?? new Date().toISOString()
     ),
     tableId,
     tableNumber,
@@ -155,22 +173,46 @@ function extractArray(data: unknown, keys: string[]): unknown[] {
   return [];
 }
 
+function toBackendMenuPayload(payload: MenuItemPayload) {
+  return {
+    name: payload.name,
+    category: payload.category,
+    ...(payload.description ? { description: payload.description } : {}),
+    price: payload.pricePaise,
+    isAvailable: payload.isAvailable,
+    ...(payload.prepTimeMins !== undefined ? { prepTimeMins: payload.prepTimeMins } : {}),
+    allergens: payload.allergens,
+    modifierGroups: payload.modifierGroups.map((group) => ({
+      name: group.name,
+      required: group.required,
+      multiSelect: false,
+      options: group.options.map((opt) => ({
+        label: opt.name,
+        extraPrice: opt.pricePaise,
+      })),
+    })),
+  };
+}
+
 export async function fetchMenuItems(): Promise<MenuItemRecord[]> {
   const data = await api.get<unknown>("/api/menu");
   return extractArray(data, ["items", "menu"]).map(normalizeMenuItem);
 }
 
 export async function createMenuItem(payload: MenuItemPayload): Promise<MenuItemRecord> {
-  const data = await api.post<unknown>("/api/menu", payload);
-  return normalizeMenuItem(data);
+  const data = await api.post<unknown>("/api/menu", toBackendMenuPayload(payload));
+  return normalizeMenuItem(unwrapKey(data, "item"));
 }
 
 export async function updateMenuItem(
   id: string,
   payload: MenuItemPayload
 ): Promise<MenuItemRecord> {
-  const data = await api.put<unknown>(`/api/menu/${encodeURIComponent(id)}`, payload);
-  return normalizeMenuItem(data);
+  const data = await api.put<unknown>(
+    `/api/menu/${encodeURIComponent(id)}`,
+    toBackendMenuPayload(payload)
+  );
+  return normalizeMenuItem(unwrapKey(data, "item"));
 }
 
 export async function toggleMenuItemAvailability(
@@ -181,7 +223,7 @@ export async function toggleMenuItemAvailability(
     `/api/menu/${encodeURIComponent(id)}/availability`,
     { isAvailable }
   );
-  return normalizeMenuItem(data);
+  return normalizeMenuItem(unwrapKey(data, "item"));
 }
 
 export async function deleteMenuItem(id: string): Promise<void> {
@@ -194,8 +236,15 @@ export async function fetchTables(): Promise<DiningTable[]> {
 }
 
 export async function createTable(payload: CreateTablePayload): Promise<DiningTable> {
-  const data = await api.post<unknown>("/api/tables", payload);
-  return normalizeTable(data);
+  const parsedNumber = Number.parseInt(payload.number, 10);
+  if (!Number.isInteger(parsedNumber) || parsedNumber < 1) {
+    throw new Error("Table number must be a positive whole number.");
+  }
+  const data = await api.post<unknown>("/api/tables", {
+    number: parsedNumber,
+    capacity: payload.capacity,
+  });
+  return normalizeTable(unwrapKey(data, "table"));
 }
 
 export async function updateTableStatus(
@@ -206,7 +255,7 @@ export async function updateTableStatus(
     `/api/tables/${encodeURIComponent(id)}/status`,
     { status }
   );
-  return normalizeTable(data);
+  return normalizeTable(unwrapKey(data, "table"));
 }
 
 export async function fetchReservations(params?: {
@@ -215,7 +264,9 @@ export async function fetchReservations(params?: {
 }): Promise<ReservationRecord[]> {
   const search = new URLSearchParams();
   if (params?.date) search.set("date", params.date);
-  if (params?.status) search.set("status", params.status);
+  if (params?.status) {
+    search.set("status", params.status === "confirmed" ? "booked" : params.status);
+  }
   const query = search.toString() ? `?${search.toString()}` : "";
   const data = await api.get<unknown>(`/api/reservations${query}`);
   return extractArray(data, ["reservations"]).map(normalizeReservation);
@@ -224,26 +275,34 @@ export async function fetchReservations(params?: {
 export async function createReservation(
   payload: CreateReservationPayload
 ): Promise<ReservationRecord> {
-  const data = await api.post<unknown>("/api/reservations", payload);
-  return normalizeReservation(data);
+  const data = await api.post<unknown>("/api/reservations", {
+    tableId: payload.tableId,
+    customerName: payload.guestName,
+    phone: payload.guestPhone?.trim() || "0000000000",
+    dateTime: payload.reservationTime,
+    partySize: payload.partySize,
+  });
+  return normalizeReservation(unwrapKey(data, "reservation"));
 }
 
 export async function updateReservationStatus(
   id: string,
   status: ReservationStatus
 ): Promise<ReservationRecord> {
+  const backendStatus = status === "confirmed" ? "booked" : status;
   const data = await api.patch<unknown>(
     `/api/reservations/${encodeURIComponent(id)}`,
-    { status }
+    { status: backendStatus }
   );
-  return normalizeReservation(data);
+  return normalizeReservation(unwrapKey(data, "reservation"));
 }
 
 export async function seatReservation(id: string): Promise<ReservationRecord> {
   const data = await api.post<unknown>(
-    `/api/reservations/${encodeURIComponent(id)}/seat`
+    `/api/reservations/${encodeURIComponent(id)}/seat`,
+    {}
   );
-  return normalizeReservation(data);
+  return normalizeReservation(unwrapKey(data, "reservation"));
 }
 
 export async function fetchIngredients(): Promise<IngredientRecord[]> {
@@ -255,7 +314,7 @@ export async function createIngredient(
   payload: CreateIngredientPayload
 ): Promise<IngredientRecord> {
   const data = await api.post<unknown>("/api/ingredients", payload);
-  return normalizeIngredient(data);
+  return normalizeIngredient(unwrapKey(data, "ingredient"));
 }
 
 export async function updateIngredientStock(
@@ -266,7 +325,7 @@ export async function updateIngredientStock(
     `/api/ingredients/${encodeURIComponent(id)}/stock`,
     { quantity }
   );
-  return normalizeIngredient(data);
+  return normalizeIngredient(unwrapKey(data, "ingredient"));
 }
 
 export async function fetchSalesReport(
@@ -292,8 +351,10 @@ export async function fetchSalesReport(
   const computedTotalRevenue = daily.reduce((sum, row) => sum + row.revenuePaise, 0);
   const computedTotalOrders = daily.reduce((sum, row) => sum + row.orderCount, 0);
   const totalRevenuePaise =
-    toInt(rec.totalRevenuePaise ?? rec.totalSalesPaise) || computedTotalRevenue;
-  const totalOrders = toInt(rec.totalOrders ?? rec.orderCount) || computedTotalOrders;
+    toInt(rec.totalRevenuePaise ?? rec.totalSalesPaise ?? rec.totalRevenue) ||
+    computedTotalRevenue;
+  const totalOrders =
+    toInt(rec.totalOrders ?? rec.orderCount ?? rec.paymentCount) || computedTotalOrders;
   const averageTicketPaise =
     toInt(rec.averageTicketPaise) ||
     (totalOrders > 0 ? Math.trunc(totalRevenuePaise / totalOrders) : 0);
@@ -321,8 +382,8 @@ export async function fetchTopItemsReport(
     .map((row, idx) => ({
       menuItemId: String(row.menuItemId ?? row._id ?? `top-${idx + 1}`),
       name: String(row.name ?? row.nameSnapshot ?? "Menu Item"),
-      quantitySold: toInt(row.quantitySold ?? row.quantity ?? row.count),
-      revenuePaise: toInt(row.revenuePaise ?? row.revenue ?? row.totalPaise),
+      quantitySold: toInt(row.quantitySold ?? row.totalQuantity ?? row.quantity ?? row.count),
+      revenuePaise: toInt(row.revenuePaise ?? row.totalRevenue ?? row.revenue ?? row.totalPaise),
     }));
 }
 
@@ -334,8 +395,8 @@ export async function fetchKitchenTimingReport(): Promise<KitchenTimingSummary |
     }
     const rec = data as Record<string, unknown>;
     return {
-      averagePrepMins: toNum(rec.averagePrepMins ?? rec.avgPrepTimeMins),
-      completedTickets: toInt(rec.completedTickets ?? rec.count),
+      averagePrepMins: toNum(rec.averagePrepMins ?? rec.avgPrepMins ?? rec.avgPrepTimeMins),
+      completedTickets: toInt(rec.completedTickets ?? rec.completedLines ?? rec.count),
     };
   } catch {
     return null;

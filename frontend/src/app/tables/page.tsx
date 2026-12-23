@@ -255,15 +255,17 @@ function TablesPageContent() {
         <form onSubmit={handleAddTable} className="space-y-4">
           <div>
             <label htmlFor="new-table-number" className="block text-sm font-medium text-[#141413]">
-              Table Number / Label
+              Table Number
             </label>
             <input
               id="new-table-number"
-              type="text"
+              type="number"
+              min={1}
+              step={1}
               value={numberInput}
               onChange={(e) => setNumberInput(e.target.value)}
-              placeholder="e.g. 11 or Patio-2"
-              className="mt-1.5 min-h-11 w-full rounded-md border border-[#cfc9c0] px-3 py-2 text-sm"
+              placeholder="e.g. 11"
+              className="mt-1.5 min-h-11 w-full rounded-md border border-[#cfc9c0] px-3 py-2 font-mono text-sm"
             />
           </div>
 

@@ -2,7 +2,7 @@
 
 ## Scope & Module Architecture
 
-The frontend implements both the live service modules (Orders `/orders`, Kitchen Display `/kitchen`, Real-time Socket.io sync & waiter notifications, Billing & Split Checkout `/billing`) and the shared foundation & operations modules originally assigned to Kavya K (`/login`, `/dashboard`, `/menu`, `/tables`, `/reservations`, `/inventory`, `/reports`, `lib/api.ts`, `lib/formatters.ts`, `AuthContext`, `components/ui/*`).
+The frontend implements both the live service modules (Orders `/orders`, Kitchen Display `/kitchen`, Real-time Socket.io sync & waiter notifications, Billing & Split Checkout `/billing`) and the shared foundation & operations modules (`/login`, `/dashboard`, `/menu`, `/tables`, `/reservations`, `/inventory`, `/reports`, `lib/api.ts`, `lib/formatters.ts`, `AuthContext`, `components/ui/*`).
 
 All pages follow the Passline POS Framed Sheet Warm Stone standard documented in `frontend/DESIGN.md`.
 
@@ -21,34 +21,39 @@ All pages follow the Passline POS Framed Sheet Warm Stone standard documented in
 
 3. **Real-Time Socket.io & 5-Second Polling Fallback (`src/hooks/useSocket.ts`):**
    - Module-level ref-counted Socket.io singleton (`socket.io-client` with `withCredentials: true`) shared across routes.
-   - Listens for `ticket:new` and `ticket:updated` events normalized via `normalizeTicketSocketPayload`.
+   - Joins backend Socket.io rooms (`join:kitchen` and `join:waiter`) on connect and reconnect, guarded by staff authentication in `NotificationProvider`.
+   - Listens for `ticket:new` and `ticket:updated` events normalized via `normalizeTicketSocketPayload`, and resolves table numbers from `/api/tables` when events carry unpopulated `tableId` strings.
    - Falls back to 5,000 ms polling and displays `ConnectionBanner` (`"Reconnecting…"`) when disconnected.
 
-4. **Operations Modules (`/menu`, `/tables`, `/reservations`, `/inventory`, `/reports`):**
-   - `/menu`: search, category & availability filtering, one-click sold-out toggle, full create/edit modal with dynamic `modifierGroups` and allergen tags.
-   - `/tables`: status grid (`free`, `reserved`, `occupied`, `needs_cleaning`), inline status updates, and table creation modal.
-   - `/reservations`: date & status filtering, booking modal with explicit `409` 90-minute overlap conflict handling, and `Seat Guest` / `Cancel` actions.
-   - `/inventory`: stock table with `Low stock` threshold warnings, inline adjustment modal, and ingredient creation.
-   - `/reports`: date range selector, revenue/order/average-check KPI strip, daily breakdown table, and top-selling item bars.
+4. **Billing & Integer-Paise Split Checkout (`src/app/billing/page.tsx`):**
+   - Integrates `POST /api/bills/tickets/:id/bill` from `/orders` and `/billing` to generate 1-to-1 bills from active/served tickets.
+   - Equal splits send `{ mode: 'equal', count }` and by-item splits send `{ mode: 'by_item', splits: [{ label, amount }] }`.
+   - Payments send `{ splitIndex, amount, method, reference? }` to `POST /api/bills/:id/payments` and load persisted payment history via `GET /api/payments?billId=...`.
 
-## Backend Integration Assumptions
+5. **Operations Modules (`/menu`, `/tables`, `/reservations`, `/inventory`, `/reports`):**
+   - `/menu`: search, category & availability filtering, one-click sold-out toggle, full create/edit modal mapping modifier `label` and `extraPrice` to backend Zod schemas.
+   - `/tables`: status grid (`free`, `reserved`, `occupied`, `needs_cleaning`), inline status updates, and integer table creation modal.
+   - `/reservations`: maps backend `booked` status to UI `Confirmed`, enforces `tableId`, `customerName`, `phone`, `dateTime`, `partySize`, handles `409 RESERVATION_CONFLICT`, and supports `Seat Guest` / `Cancel`.
+   - `/inventory`: stock table with `Low stock` threshold warnings, inline adjustment modal, and ingredient creation constrained to backend units (`g`, `ml`, `pcs`).
+   - `/reports`: date range selector mapped to `totalRevenue`, `paymentCount`, `daily[].revenue`, `daily[].count`, `items[].totalQuantity`, `items[].totalRevenue`, and `avgPrepMins`.
+
+## Backend Integration Endpoints
 
 All API calls target `NEXT_PUBLIC_API_URL` and parse `{ success, data, error }`:
 
-| Area | Endpoints Expected |
+| Area | Integrated Endpoints |
 |---|---|
 | Auth | `POST /api/auth/login`, `POST /api/auth/register`, `POST /api/auth/logout`, `GET /api/auth/me` |
-| Orders & Kitchen | `GET/POST /api/tickets`, `GET /api/tickets/:id`, `GET /api/kitchen`, `PATCH /api/kitchen/:id/status` |
-| Billing & Payments | `GET /api/bills`, `GET /api/bills/:id`, `POST /api/bills/:id/split`, `POST /api/payments` |
+| Orders & Kitchen | `GET/POST /api/tickets`, `GET /api/tickets/:id`, `POST /api/tickets/:id/lines`, `GET /api/kitchen/queue`, `PATCH /api/kitchen/tickets/:id/lines/:lineId/status` |
+| Billing & Payments | `GET /api/bills`, `POST /api/bills/tickets/:id/bill`, `GET /api/bills/:id`, `POST /api/bills/:id/split`, `POST /api/bills/:id/payments`, `GET /api/payments` |
 | Menu & Tables | `GET/POST /api/menu`, `PUT/DELETE /api/menu/:id`, `PATCH /api/menu/:id/availability`, `GET/POST /api/tables`, `PATCH /api/tables/:id/status` |
 | Reservations | `GET/POST /api/reservations`, `PATCH /api/reservations/:id`, `POST /api/reservations/:id/seat` |
 | Inventory & Reports | `GET/POST /api/ingredients`, `PATCH /api/ingredients/:id/stock`, `GET /api/reports/sales`, `GET /api/reports/top-items`, `GET /api/reports/kitchen-times` |
-| Socket.io | `ticket:new`, `ticket:updated` |
+| Socket.io | `join:kitchen`, `join:waiter`, `ticket:new`, `ticket:updated` |
 
-## Verification Summary & Limitations
+## Verification Summary
 
-- **Lint & Production Build:** `npm run lint` (`0` errors) and `npm run build` (`13` static/app routes compiled on Next.js 16.5.3).
-- **Unit & Component Tests (Vitest + RTL):** `5` test files (`17/17` tests passing), covering `OrderList`, `KitchenBoard`, `SplitPaymentForm`, `useSocket`, `LoginPage`, `MenuPage`, `ReservationsPage`, and `InventoryPage`.
-- **End-to-End Tests (Playwright Chromium):** `4` specs passing (`orders.spec.ts`, `kitchen.spec.ts`, `billing.spec.ts`, `management.spec.ts`) with mocked `/api/*` network routes.
-- **Responsive Overflow Check:** Verified `0` horizontal overflow across `11` routes at `375px`, `768px`, and `1440px` (`33/33` checks) with `0` console errors.
-- **Limitations:** No backend repository or live Express/MongoDB server is present in this workspace, so API and Socket.io contracts are verified against local mocks rather than a live backend instance.
+- **Lint, Typecheck & Production Build:** `npm run lint` (`0` issues), `npx tsc --noEmit` (`0` errors), and `npm run build` (`13` static/app routes compiled on Next.js 16.5.3).
+- **Unit & Component Tests (Vitest + RTL):** `6` test files (`22/22` tests passing), covering `OrderList`, `KitchenBoard`, `SplitPaymentForm`, `useSocket` (including room joins), API contract normalizers, `LoginPage`, `MenuPage`, `ReservationsPage`, and `InventoryPage`.
+- **End-to-End Tests (Playwright Chromium):** `4/4` mocked specs (`orders.spec.ts`, `kitchen.spec.ts`, `billing.spec.ts`, `management.spec.ts`) passing, plus live full-stack browser walkthrough against Express + MongoDB replica set + Socket.io (`Waiter Login -> Order -> Real-time Kitchen -> Serve -> Bill -> 3-way Equal Split -> Sandbox Payments -> Table Free -> Manager Reports/Inventory -> Logout` and `375px` mobile zero-overflow checks).
+- **Screenshots:** `11` live screenshots stored in `frontend/docs/screenshots/` (`login-desktop`, `dashboard-desktop`, `orders-desktop`, `orders-mobile`, `kitchen-tablet`, `billing-desktop`, `menu-desktop`, `tables-desktop`, `reservations-desktop`, `inventory-desktop`, `reports-desktop`).

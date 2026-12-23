@@ -10,8 +10,9 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { AuthContext } from "@/context/AuthContext";
 import { useSocket, type SocketConnectionStatus } from "@/hooks/useSocket";
-import { fetchOrders } from "@/lib/services/order-service";
+import { fetchOrders, fetchOrderTableOptions } from "@/lib/services/order-service";
 import type { OrderStatus, OrderTicket, TicketSocketEventPayload } from "@/types/order";
 
 export interface WaiterNotification {
@@ -47,9 +48,11 @@ function formatStatusWord(status: OrderStatus): string {
 }
 
 export function NotificationProvider({ children }: { children: ReactNode }) {
+  const auth = useContext(AuthContext);
   const [notifications, setNotifications] = useState<WaiterNotification[]>([]);
   const seenEventsRef = useRef<Set<string>>(new Set());
   const lastKnownStatusRef = useRef<Map<string, OrderStatus>>(new Map());
+  const tableNumberMapRef = useRef<Map<string, string>>(new Map());
   const timersRef = useRef<Map<string, number>>(new Map());
 
   const dismissNotification = useCallback((id: string) => {
@@ -80,18 +83,23 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
 
       lastKnownStatusRef.current.set(ticket.id, ticket.status);
 
+      const resolvedTableNumber =
+        /^\d+$/.test(ticket.tableNumber)
+          ? ticket.tableNumber
+          : tableNumberMapRef.current.get(ticket.tableId) ?? ticket.tableNumber;
+
       const itemLabel =
         changedItemName ?? ticket.items[0]?.nameSnapshot ?? `Order #${ticket.ticketNumber}`;
 
       const title =
         kind === "new"
-          ? `New Order · Table ${ticket.tableNumber}`
-          : `Order Update · Table ${ticket.tableNumber}`;
+          ? `New Order · Table ${resolvedTableNumber}`
+          : `Order Update · Table ${resolvedTableNumber}`;
 
       const message =
         kind === "new"
-          ? `Table ${ticket.tableNumber}: ${itemLabel} received (${ticket.items.length} item${ticket.items.length === 1 ? "" : "s"}).`
-          : `Table ${ticket.tableNumber}: ${itemLabel} is ${formatStatusWord(ticket.status)}.`;
+          ? `Table ${resolvedTableNumber}: ${itemLabel} received (${ticket.items.length} item${ticket.items.length === 1 ? "" : "s"}).`
+          : `Table ${resolvedTableNumber}: ${itemLabel} is ${formatStatusWord(ticket.status)}.`;
 
       const id = `${eventKey}-${Date.now()}`;
       const nextNotification: WaiterNotification = {
@@ -134,11 +142,41 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     }
   }, [pushTicketNotification]);
 
+  const isStaffUser = Boolean(
+    auth?.user &&
+      (auth.user.role === "waiter" ||
+        auth.user.role === "kitchen" ||
+        auth.user.role === "manager")
+  );
+
   const { status: connectionStatus, isPollingFallback } = useSocket({
+    enabled: isStaffUser,
+    joinKitchen: isStaffUser,
+    waiterId: auth?.user?.id,
     onTicketNew: (payload) => pushTicketNotification("new", payload),
     onTicketUpdated: (payload) => pushTicketNotification("updated", payload),
     onPoll: handlePolledSnapshot,
   });
+
+  useEffect(() => {
+    if (!isStaffUser) return;
+    let active = true;
+    fetchOrderTableOptions()
+      .then((tables) => {
+        if (!active) return;
+        for (const tbl of tables) {
+          if (tbl.id && tbl.number) {
+            tableNumberMapRef.current.set(tbl.id, tbl.number);
+          }
+        }
+      })
+      .catch(() => {
+        // Supplemental lookup only.
+      });
+    return () => {
+      active = false;
+    };
+  }, [isStaffUser]);
 
   useEffect(() => {
     const timers = timersRef.current;
