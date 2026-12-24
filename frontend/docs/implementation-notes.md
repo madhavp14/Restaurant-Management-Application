@@ -51,9 +51,28 @@ All API calls target `NEXT_PUBLIC_API_URL` and parse `{ success, data, error }`:
 | Inventory & Reports | `GET/POST /api/ingredients`, `PATCH /api/ingredients/:id/stock`, `GET /api/reports/sales`, `GET /api/reports/top-items`, `GET /api/reports/kitchen-times` |
 | Socket.io | `join:kitchen`, `join:waiter`, `ticket:new`, `ticket:updated` |
 
-## Verification Summary
+## Local Setup & Environment Variables
 
-- **Lint, Typecheck & Production Build:** `npm run lint` (`0` issues), `npx tsc --noEmit` (`0` errors), and `npm run build` (`13` static/app routes compiled on Next.js 16.5.3).
-- **Unit & Component Tests (Vitest + RTL):** `6` test files (`22/22` tests passing), covering `OrderList`, `KitchenBoard`, `SplitPaymentForm`, `useSocket` (including room joins), API contract normalizers, `LoginPage`, `MenuPage`, `ReservationsPage`, and `InventoryPage`.
-- **End-to-End Tests (Playwright Chromium):** `4/4` mocked specs (`orders.spec.ts`, `kitchen.spec.ts`, `billing.spec.ts`, `management.spec.ts`) passing, plus live full-stack browser walkthrough against Express + MongoDB replica set + Socket.io (`Waiter Login -> Order -> Real-time Kitchen -> Serve -> Bill -> 3-way Equal Split -> Sandbox Payments -> Table Free -> Manager Reports/Inventory -> Logout` and `375px` mobile zero-overflow checks).
-- **Screenshots:** `11` live screenshots stored in `frontend/docs/screenshots/` (`login-desktop`, `dashboard-desktop`, `orders-desktop`, `orders-mobile`, `kitchen-tablet`, `billing-desktop`, `menu-desktop`, `tables-desktop`, `reservations-desktop`, `inventory-desktop`, `reports-desktop`).
+1. **Backend (`backend/`):**
+   - Copy `backend/.env.example` to `backend/.env` and configure `NODE_ENV`, `PORT` (`5000`), `MONGO_URI` (MongoDB replica set required for ticket creation transactions), `JWT_SECRET`, `JWT_EXPIRES_IN`, and `CLIENT_URL` (`http://localhost:3000`).
+   - Run `npm install && npm run seed && npm start`.
+2. **Frontend (`frontend/`):**
+   - Copy `frontend/.env.example` to `frontend/.env.local` and configure `NEXT_PUBLIC_API_URL` (`http://localhost:5000`) and `NEXT_PUBLIC_SOCKET_URL` (`http://localhost:5000`).
+   - Run `npm install && npm run build && npm run start` (or `npm run dev` for development).
+
+## Verification Summary (Day 4 Stabilization)
+
+- **Lint, Typecheck & Production Build:** `npm run lint` (`0` issues), `npx tsc --noEmit` (`0` errors), and `npm run build` (`13` routes compiled on Next.js 16.5.3).
+- **Unit & Component Tests (Vitest + RTL):** `6` test files (`25/25` tests passing), covering `OrderList`, `KitchenBoard`, `SplitPaymentForm`, `useSocket`, API contract normalizers, `LoginPage`, `MenuPage`, `ReservationsPage`, and `InventoryPage`.
+- **End-to-End Tests (Playwright Chromium):** `4/4` specs (`orders.spec.ts`, `kitchen.spec.ts`, `billing.spec.ts`, `management.spec.ts`) passing with `/api/auth/me` session mocks (verified locally with Playwright `testDir: "./e2e"`).
+- **Backend Automated Tests (`backend/`):** `npm test` (`6/6` suites, `79/79` tests passing against local MongoDB replica set).
+- **Live Full-Stack MCP Playwright Regression (`localhost:3000` + `localhost:5000`):**
+  - Verified Waiter login -> Table 3 order creation (`POST /api/tickets` `201`, sold-out item disabled, `409 INSUFFICIENT_STOCK` verified) -> separate Kitchen session real-time `ticket:new` -> `Start Preparing` / `Mark Ready` -> live Waiter `ticket:updated` + notification toast -> `5s` polling fallback when Socket.io is offline -> `Mark Served` -> Bill generation (`₹625.00` / `62500` paise) -> Equal Split (`3` guests: `20834 + 20833 + 20833 = 62500` paise) -> Split by Item (`56000 + 6500 = 62500` paise) -> overpayment guard -> UPI partial payment (`₹560.00`) -> Card final payment (`₹65.00`) -> Bill `paid` & Table 3 auto-settled to `free` -> Manager Sales Report (`₹625.00`).
+  - Verified zero horizontal overflow at `375px`, `768px`, and `1440px` across all 9 authenticated routes.
+  - Resolved regression where MongoDB ObjectIds ending in 4 digits (e.g., `...4140`) skipped `/api/tables` number resolution across `/orders`, `/kitchen`, `/billing`, `/reservations`, and `NotificationProvider`.
+- **Deployment Status:** Verified on local environment (`http://localhost:3000` and `http://localhost:5000`); production Vercel/Render URLs not configured in repository.
+- **Known Limitations / Remaining Issues:**
+  - `NotificationProvider` and active page (`/orders` or `/kitchen`) each register `onPoll` during polling fallback, issuing 2 `GET` requests per 5s interval (deduplicated client-side).
+  - `backend` `listTickets` returns unpopulated `tableId`, so frontend relies on `/api/tables` lookup to display human-readable table numbers.
+  - Production deployment URLs (Vercel/Render/Atlas) require post-deploy smoke verification once provisioned.
+- **Screenshots (`frontend/docs/screenshots/`):** `14` live screenshots (`login-desktop`, `dashboard-desktop`, `orders-desktop`, `orders-mobile`, `kitchen-tablet`, `billing-desktop`, `billing-equal-split`, `billing-split-by-item`, `billing-sandbox-payment`, `menu-desktop`, `tables-desktop`, `reservations-desktop`, `inventory-desktop`, `reports-desktop`).

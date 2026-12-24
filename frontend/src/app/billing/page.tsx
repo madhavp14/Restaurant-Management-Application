@@ -134,14 +134,16 @@ function BillingPageContent() {
           : updated.payments.length > 0
             ? updated.payments
             : existing.payments;
+        const updatedIsFallback =
+          !updated.tableNumber ||
+          updated.tableNumber === "?" ||
+          (Boolean(updated.tableId || existing.tableId) &&
+            updated.tableNumber === (updated.tableId || existing.tableId).slice(-4).toUpperCase());
         return {
           ...updated,
           items: updated.items.length > 0 ? updated.items : existing.items,
           tableId: updated.tableId || existing.tableId,
-          tableNumber:
-            /^\d+$/.test(existing.tableNumber) && !/^\d+$/.test(updated.tableNumber)
-              ? existing.tableNumber
-              : updated.tableNumber,
+          tableNumber: updatedIsFallback ? existing.tableNumber : updated.tableNumber,
           payments,
         };
       })
