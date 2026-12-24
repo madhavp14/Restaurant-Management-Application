@@ -64,15 +64,20 @@ All API calls target `NEXT_PUBLIC_API_URL` and parse `{ success, data, error }`:
 
 - **Lint, Typecheck & Production Build:** `npm run lint` (`0` issues), `npx tsc --noEmit` (`0` errors), and `npm run build` (`13` routes compiled on Next.js 16.5.3).
 - **Unit & Component Tests (Vitest + RTL):** `6` test files (`25/25` tests passing), covering `OrderList`, `KitchenBoard`, `SplitPaymentForm`, `useSocket`, API contract normalizers, `LoginPage`, `MenuPage`, `ReservationsPage`, and `InventoryPage`.
-- **End-to-End Tests (Playwright Chromium):** `4/4` specs (`orders.spec.ts`, `kitchen.spec.ts`, `billing.spec.ts`, `management.spec.ts`) passing with `/api/auth/me` session mocks (verified locally with Playwright `testDir: "./e2e"`).
+- **End-to-End Tests (Playwright Chromium):** `4/4` specs (`orders.spec.ts`, `kitchen.spec.ts`, `billing.spec.ts`, `management.spec.ts`) passing via `npm run test:e2e` (using a local Playwright config targeting `./e2e` and `AuthContext` `/api/auth/me` mocks).
 - **Backend Automated Tests (`backend/`):** `npm test` (`6/6` suites, `79/79` tests passing against local MongoDB replica set).
 - **Live Full-Stack MCP Playwright Regression (`localhost:3000` + `localhost:5000`):**
   - Verified Waiter login -> Table 3 order creation (`POST /api/tickets` `201`, sold-out item disabled, `409 INSUFFICIENT_STOCK` verified) -> separate Kitchen session real-time `ticket:new` -> `Start Preparing` / `Mark Ready` -> live Waiter `ticket:updated` + notification toast -> `5s` polling fallback when Socket.io is offline -> `Mark Served` -> Bill generation (`₹625.00` / `62500` paise) -> Equal Split (`3` guests: `20834 + 20833 + 20833 = 62500` paise) -> Split by Item (`56000 + 6500 = 62500` paise) -> overpayment guard -> UPI partial payment (`₹560.00`) -> Card final payment (`₹65.00`) -> Bill `paid` & Table 3 auto-settled to `free` -> Manager Sales Report (`₹625.00`).
   - Verified zero horizontal overflow at `375px`, `768px`, and `1440px` across all 9 authenticated routes.
   - Resolved regression where MongoDB ObjectIds ending in 4 digits (e.g., `...4140`) skipped `/api/tables` number resolution across `/orders`, `/kitchen`, `/billing`, `/reservations`, and `NotificationProvider`.
-- **Deployment Status:** Verified on local environment (`http://localhost:3000` and `http://localhost:5000`); production Vercel/Render URLs not configured in repository.
+- **Deployment Status & Production Smoke Test:**
+  - Frontend (Vercel): `https://restaurant-management-application-mu.vercel.app/`
+  - Backend (Render): `https://restaurant-management-application-j4ee.onrender.com` (`/api/health` HTTP `200`, `access-control-allow-credentials: true`, `access-control-allow-origin: https://restaurant-management-application-mu.vercel.app`).
+  - Database (MongoDB Atlas): Connected; live queries for tickets, kitchen queue, tables (`10`), and menu items return `200`.
+  - Auth & Socket.io: `POST /api/auth/login` returns `200` with Bearer token fallback stored in `sessionStorage`, Socket.io shows `Real-time sync`, and `netErrors: []` across `/dashboard`, `/orders`, `/kitchen`, `/billing`, `/tables`, `/menu`, and logout.
+  - Note: Production Vercel currently serves `origin/main` (`4737200`); full Day 4 regression (`Table 4140` resolution fix) was verified on local build and awaits merge of the `frontend` PR.
 - **Known Limitations / Remaining Issues:**
   - `NotificationProvider` and active page (`/orders` or `/kitchen`) each register `onPoll` during polling fallback, issuing 2 `GET` requests per 5s interval (deduplicated client-side).
   - `backend` `listTickets` returns unpopulated `tableId`, so frontend relies on `/api/tables` lookup to display human-readable table numbers.
-  - Production deployment URLs (Vercel/Render/Atlas) require post-deploy smoke verification once provisioned.
+  - Production Vercel deployment currently runs `origin/main` (`4737200`) and will reflect the Day 4 `tableNumber` resolution fix once the `frontend` PR is merged.
 - **Screenshots (`frontend/docs/screenshots/`):** `14` live screenshots (`login-desktop`, `dashboard-desktop`, `orders-desktop`, `orders-mobile`, `kitchen-tablet`, `billing-desktop`, `billing-equal-split`, `billing-split-by-item`, `billing-sandbox-payment`, `menu-desktop`, `tables-desktop`, `reservations-desktop`, `inventory-desktop`, `reports-desktop`).
