@@ -50,7 +50,7 @@ const resolveTableNumbers = (
   const map = new Map(tblList.map((t) => [t.id, t.number]));
   return resList.map((item) => {
     const mapped = map.get(item.tableId);
-    if (mapped && !/^\d+$/.test(item.tableNumber)) {
+    if (mapped) {
       return { ...item, tableNumber: mapped };
     }
     return item;

@@ -6,6 +6,17 @@ test.describe("Kitchen Display System (/kitchen)", () => {
   test("renders tablet Kanban columns and advances ticket status step-by-step", async ({
     page,
   }) => {
+    await page.route("**/api/auth/me", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          success: true,
+          data: { user: { id: "k-user-1", name: "Chef", email: "kitchen@demo.test", role: "kitchen" } },
+        }),
+      });
+    });
+
     const queue = [
       {
         _id: "k-1",

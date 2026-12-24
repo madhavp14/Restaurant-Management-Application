@@ -23,11 +23,15 @@ function resolveTableNumbers(
 ): OrderTicket[] {
   return list.map((order) => {
     const mapped = tableMap[order.tableId];
-    if (mapped && !/^\d+$/.test(order.tableNumber)) {
+    if (mapped) {
       return { ...order, tableNumber: mapped };
     }
     return order;
   });
+}
+
+function isFallbackTableNumber(tableId: string, tableNumber: string): boolean {
+  return !tableNumber || tableNumber === "?" || (Boolean(tableId) && tableNumber === tableId.slice(-4).toUpperCase());
 }
 
 function upsertOrder(
@@ -36,10 +40,9 @@ function upsertOrder(
   tableMap: Record<string, string> = {}
 ): OrderTicket[] {
   const mappedTable = tableMap[incoming.tableId];
-  const normalizedIncoming: OrderTicket =
-    mappedTable && !/^\d+$/.test(incoming.tableNumber)
-      ? { ...incoming, tableNumber: mappedTable }
-      : incoming;
+  const normalizedIncoming: OrderTicket = mappedTable
+    ? { ...incoming, tableNumber: mappedTable }
+    : incoming;
 
   const index = list.findIndex((item) => item.id === normalizedIncoming.id);
   if (index === -1) {
@@ -49,7 +52,9 @@ function upsertOrder(
   const merged: OrderTicket = {
     ...normalizedIncoming,
     tableNumber:
-      /^\d+$/.test(existing.tableNumber) && !/^\d+$/.test(normalizedIncoming.tableNumber)
+      !mappedTable &&
+      !isFallbackTableNumber(existing.tableId, existing.tableNumber) &&
+      isFallbackTableNumber(normalizedIncoming.tableId, normalizedIncoming.tableNumber)
         ? existing.tableNumber
         : normalizedIncoming.tableNumber,
     waiterName: normalizedIncoming.waiterName || existing.waiterName,

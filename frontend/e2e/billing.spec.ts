@@ -4,6 +4,17 @@ test.describe("Billing & Split Payment (/billing)", () => {
   test("supports equal split, by-item split, overpayment validation, and sandbox payment", async ({
     page,
   }) => {
+    await page.route("**/api/auth/me", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          success: true,
+          data: { user: { id: "w-1", name: "Aarav", email: "waiter@demo.test", role: "waiter" } },
+        }),
+      });
+    });
+
     let currentBill = {
       id: "bill-501",
       billNumber: "B501",
