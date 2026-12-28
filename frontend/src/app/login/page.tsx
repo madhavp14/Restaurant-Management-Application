@@ -1,19 +1,28 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
 import { z } from "zod";
 import { Button } from "@/components/ui";
 import { useAuth } from "@/hooks/useAuth";
+
+function getSafeNextPath(rawNext: string | null): string {
+  if (!rawNext || !rawNext.startsWith("/") || rawNext.startsWith("//")) {
+    return "/dashboard";
+  }
+  return rawNext;
+}
 
 const loginSchema = z.object({
   email: z.string().trim().email("Enter a valid email address"),
   password: z.string().min(1, "Password is required"),
 });
 
-export default function LoginPage() {
+function LoginPageContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const nextPath = getSafeNextPath(searchParams.get("next"));
   const { login, user } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -34,7 +43,7 @@ export default function LoginPage() {
     setIsSubmitting(true);
     try {
       await login(parsed.data);
-      router.push("/dashboard");
+      router.push(nextPath);
     } catch (err) {
       setErrorMessage(
         err instanceof Error ? err.message : "Invalid email or password."
@@ -185,5 +194,13 @@ export default function LoginPage() {
 
       </main>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[#f4f2ee]" />}>
+      <LoginPageContent />
+    </Suspense>
   );
 }

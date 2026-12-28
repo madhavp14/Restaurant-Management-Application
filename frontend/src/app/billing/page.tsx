@@ -122,6 +122,11 @@ function BillingPageContent() {
     [bills]
   );
 
+  const openChecksCount = useMemo(
+    () => bills.filter((bill) => bill.status !== "paid").length,
+    [bills]
+  );
+
   const replaceBillInList = (
     updated: Bill,
     extraPayment?: Bill["payments"][number]
@@ -219,7 +224,7 @@ function BillingPageContent() {
             {bills.length > 0 ? (
               <>
                 <span className="font-semibold text-[#141413]">
-                  {bills.length} open check{bills.length === 1 ? "" : "s"}
+                  {openChecksCount} open check{openChecksCount === 1 ? "" : "s"}
                 </span>{" "}
                 · Outstanding balance{" "}
                 <span className="font-mono font-semibold text-[#141413]">
@@ -275,7 +280,7 @@ function BillingPageContent() {
           <section aria-label="Available bills">
             <div className="mb-2.5 flex items-center justify-between">
               <h2 className="text-xs font-semibold text-[#5c5955]">
-                Open checks ({bills.length})
+                Checks ({bills.length})
               </h2>
             </div>
             <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">

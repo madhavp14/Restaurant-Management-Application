@@ -36,8 +36,7 @@ const ROLE_ACTIONS: Record<string, Array<{ href: string; label: string }>> = {
   ],
   diner: [
     { href: "/menu", label: "Browse Menu" },
-    { href: "/reservations", label: "Book Table" },
-    { href: "/orders", label: "Order Status" },
+    { href: "/tables", label: "View Tables" },
   ],
 };
 
@@ -50,9 +49,21 @@ export default function DashboardPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const isDiner = user?.role === "diner";
+
   const loadOverview = async () => {
     setIsLoading(true);
     setError(null);
+    if (isDiner) {
+      try {
+        const tbl = await fetchTables();
+        setTables(tbl);
+      } catch {
+        setError("Could not reach the restaurant server to load table availability.");
+      }
+      setIsLoading(false);
+      return;
+    }
     const results = await Promise.allSettled([
       fetchOrders(),
       fetchTables(),
@@ -87,7 +98,25 @@ export default function DashboardPage() {
   };
 
   useEffect(() => {
+    if (!user) return;
     let active = true;
+    if (user.role === "diner") {
+      fetchTables()
+        .then((tbl) => {
+          if (active) setTables(tbl);
+        })
+        .catch(() => {
+          if (active) {
+            setError("Could not reach the restaurant server to load table availability.");
+          }
+        })
+        .finally(() => {
+          if (active) setIsLoading(false);
+        });
+      return () => {
+        active = false;
+      };
+    }
     Promise.allSettled([
       fetchOrders(),
       fetchTables(),
@@ -125,7 +154,7 @@ export default function DashboardPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [user]);
 
   const tableNumberMap = useMemo(
     () => new Map(tables.map((t) => [t.id, t.number])),
