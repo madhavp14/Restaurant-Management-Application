@@ -12,6 +12,7 @@ import {
   StatusBadge,
   type SharedStatusTone,
 } from "@/components/ui";
+import { useAuth } from "@/hooks/useAuth";
 import { useFetch } from "@/hooks/useFetch";
 import {
   createTable,
@@ -38,6 +39,9 @@ const TABLE_STATUS_BADGE: Record<
 };
 
 function TablesPageContent() {
+  const { user } = useAuth();
+  const canCreateTable = user?.role === "manager";
+  const canUpdateStatus = user?.role === "manager" || user?.role === "waiter";
   const { data: tables, isLoading, error, reload, setData } = useFetch(fetchTables);
   const [statusFilter, setStatusFilter] = useQueryState(
     "status",
@@ -137,9 +141,11 @@ function TablesPageContent() {
           <Button variant="secondary" onClick={() => void reload()}>
             Refresh
           </Button>
-          <Button variant="accent" onClick={() => setAddOpen(true)}>
-            Add Table
-          </Button>
+          {canCreateTable ? (
+            <Button variant="accent" onClick={() => setAddOpen(true)}>
+              Add Table
+            </Button>
+          ) : null}
         </div>
       </header>
 
@@ -222,29 +228,31 @@ function TablesPageContent() {
                   </div>
                 </div>
 
-                <div className="mt-4">
-                  <label
-                    htmlFor={`table-status-${table.id}`}
-                    className="block text-xs font-medium text-[#5c5955]"
-                  >
-                    Update Status
-                  </label>
-                  <select
-                    id={`table-status-${table.id}`}
-                    disabled={updatingId === table.id}
-                    value={table.status}
-                    onChange={(e) =>
-                      void handleStatusChange(table, e.target.value as TableStatus)
-                    }
-                    className="mt-1.5 min-h-11 w-full rounded-md border border-[#cfc9c0] bg-[#faf9f7] py-2 pl-3 pr-10 text-sm font-medium text-[#141413]"
-                  >
-                    {TABLE_STATUSES.map((st) => (
-                      <option key={st} value={st}>
-                        {TABLE_STATUS_BADGE[st].label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                {canUpdateStatus ? (
+                  <div className="mt-4">
+                    <label
+                      htmlFor={`table-status-${table.id}`}
+                      className="block text-xs font-medium text-[#5c5955]"
+                    >
+                      Update Status
+                    </label>
+                    <select
+                      id={`table-status-${table.id}`}
+                      disabled={updatingId === table.id}
+                      value={table.status}
+                      onChange={(e) =>
+                        void handleStatusChange(table, e.target.value as TableStatus)
+                      }
+                      className="mt-1.5 min-h-11 w-full rounded-md border border-[#cfc9c0] bg-[#faf9f7] py-2 pl-3 pr-10 text-sm font-medium text-[#141413]"
+                    >
+                      {TABLE_STATUSES.map((st) => (
+                        <option key={st} value={st}>
+                          {TABLE_STATUS_BADGE[st].label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ) : null}
               </article>
             );
           })}

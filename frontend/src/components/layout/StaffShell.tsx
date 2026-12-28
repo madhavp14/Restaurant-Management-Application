@@ -25,18 +25,19 @@ export interface StaffNavItem {
   label: string;
   icon: NavIconKind;
   group: "Service pass" | "Floor & stock";
+  roles: Array<AuthUser["role"]>;
 }
 
 export const SERVICE_NAV_ITEMS: StaffNavItem[] = [
-  { href: "/dashboard", label: "Dashboard", icon: "dashboard", group: "Service pass" },
-  { href: "/orders", label: "Orders", icon: "orders", group: "Service pass" },
-  { href: "/kitchen", label: "Kitchen Display", icon: "kitchen", group: "Service pass" },
-  { href: "/billing", label: "Billing", icon: "billing", group: "Service pass" },
-  { href: "/menu", label: "Menu", icon: "menu", group: "Floor & stock" },
-  { href: "/tables", label: "Tables", icon: "tables", group: "Floor & stock" },
-  { href: "/reservations", label: "Reservations", icon: "reservations", group: "Floor & stock" },
-  { href: "/inventory", label: "Inventory", icon: "inventory", group: "Floor & stock" },
-  { href: "/reports", label: "Reports", icon: "reports", group: "Floor & stock" },
+  { href: "/dashboard", label: "Dashboard", icon: "dashboard", group: "Service pass", roles: ["diner", "waiter", "kitchen", "manager"] },
+  { href: "/orders", label: "Orders", icon: "orders", group: "Service pass", roles: ["waiter", "kitchen", "manager"] },
+  { href: "/kitchen", label: "Kitchen Display", icon: "kitchen", group: "Service pass", roles: ["waiter", "kitchen", "manager"] },
+  { href: "/billing", label: "Billing", icon: "billing", group: "Service pass", roles: ["waiter", "manager"] },
+  { href: "/menu", label: "Menu", icon: "menu", group: "Floor & stock", roles: ["diner", "waiter", "kitchen", "manager"] },
+  { href: "/tables", label: "Tables", icon: "tables", group: "Floor & stock", roles: ["diner", "waiter", "kitchen", "manager"] },
+  { href: "/reservations", label: "Reservations", icon: "reservations", group: "Floor & stock", roles: ["waiter", "manager"] },
+  { href: "/inventory", label: "Inventory", icon: "inventory", group: "Floor & stock", roles: ["kitchen", "manager"] },
+  { href: "/reports", label: "Reports", icon: "reports", group: "Floor & stock", roles: ["manager"] },
 ];
 
 function BrandMark() {
@@ -151,15 +152,20 @@ const NAV_GROUPS: Array<StaffNavItem["group"]> = ["Service pass", "Floor & stock
 
 function NavLinkList({
   pathname,
+  role,
   onNavigate,
 }: {
   pathname: string;
+  role?: AuthUser["role"];
   onNavigate?: () => void;
 }) {
   return (
     <nav aria-label="Staff workspace navigation" className="space-y-4">
       {NAV_GROUPS.map((group) => {
-        const items = SERVICE_NAV_ITEMS.filter((item) => item.group === group);
+        const items = SERVICE_NAV_ITEMS.filter(
+          (item) => item.group === group && (!role || item.roles.includes(role))
+        );
+        if (items.length === 0) return null;
         return (
           <div key={group} className="space-y-1">
             <p className="px-3 pb-1 text-xs font-medium text-[#5c5955]">{group}</p>
@@ -313,7 +319,7 @@ export function StaffShell({ children }: { children: ReactNode }) {
             </div>
           </Link>
 
-          <NavLinkList pathname={pathname} />
+          <NavLinkList pathname={pathname} role={auth?.user?.role} />
         </div>
 
         <div className="mx-1">
@@ -408,6 +414,7 @@ export function StaffShell({ children }: { children: ReactNode }) {
               </div>
               <NavLinkList
                 pathname={pathname}
+                role={auth?.user?.role}
                 onNavigate={() => setMobileMenuOpen(false)}
               />
             </div>

@@ -12,6 +12,7 @@ import {
   Modal,
   StatusBadge,
 } from "@/components/ui";
+import { useAuth } from "@/hooks/useAuth";
 import { useFetch } from "@/hooks/useFetch";
 import {
   createIngredient,
@@ -24,6 +25,9 @@ import {
 } from "@/types/management";
 
 function InventoryPageContent() {
+  const { user } = useAuth();
+  const canAddIngredient = user?.role === "manager";
+  const canAdjustStock = user?.role === "manager" || user?.role === "kitchen";
   const { data: ingredients, isLoading, error, reload, setData } =
     useFetch(fetchIngredients);
 
@@ -137,9 +141,11 @@ function InventoryPageContent() {
           <Button variant="secondary" onClick={() => void reload()}>
             Refresh
           </Button>
-          <Button variant="accent" onClick={() => setAddOpen(true)}>
-            Add Ingredient
-          </Button>
+          {canAddIngredient ? (
+            <Button variant="accent" onClick={() => setAddOpen(true)}>
+              Add Ingredient
+            </Button>
+          ) : null}
         </div>
       </header>
 
@@ -232,15 +238,16 @@ function InventoryPageContent() {
               key: "action",
               header: "Update",
               align: "right",
-              render: (row) => (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => handleOpenStockModal(row)}
-                >
-                  Adjust Stock
-                </Button>
-              ),
+              render: (row) =>
+                canAdjustStock ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => handleOpenStockModal(row)}
+                  >
+                    Adjust Stock
+                  </Button>
+                ) : null,
             },
           ]}
         />

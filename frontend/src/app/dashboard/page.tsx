@@ -36,8 +36,7 @@ const ROLE_ACTIONS: Record<string, Array<{ href: string; label: string }>> = {
   ],
   diner: [
     { href: "/menu", label: "Browse Menu" },
-    { href: "/reservations", label: "Book Table" },
-    { href: "/orders", label: "Order Status" },
+    { href: "/tables", label: "View Tables" },
   ],
 };
 
@@ -50,17 +49,21 @@ export default function DashboardPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const activeRole = user?.role ?? "diner";
+  const canViewOrders = ["waiter", "kitchen", "manager"].includes(activeRole);
+  const canViewReservations = ["waiter", "manager"].includes(activeRole);
+  const canViewInventory = ["kitchen", "manager"].includes(activeRole);
+
   const loadOverview = async () => {
     setIsLoading(true);
     setError(null);
-    const results = await Promise.allSettled([
-      fetchOrders(),
+    const [ordRes, tblRes, resRes, ingRes] = await Promise.allSettled([
+      canViewOrders ? fetchOrders() : Promise.resolve([] as OrderTicket[]),
       fetchTables(),
-      fetchReservations(),
-      fetchIngredients(),
+      canViewReservations ? fetchReservations() : Promise.resolve([] as ReservationRecord[]),
+      canViewInventory ? fetchIngredients() : Promise.resolve([] as IngredientRecord[]),
     ]);
 
-    const [ordRes, tblRes, resRes, ingRes] = results;
     let successCount = 0;
 
     if (ordRes.status === "fulfilled") {
@@ -89,10 +92,10 @@ export default function DashboardPage() {
   useEffect(() => {
     let active = true;
     Promise.allSettled([
-      fetchOrders(),
+      canViewOrders ? fetchOrders() : Promise.resolve([] as OrderTicket[]),
       fetchTables(),
-      fetchReservations(),
-      fetchIngredients(),
+      canViewReservations ? fetchReservations() : Promise.resolve([] as ReservationRecord[]),
+      canViewInventory ? fetchIngredients() : Promise.resolve([] as IngredientRecord[]),
     ])
       .then(([ordRes, tblRes, resRes, ingRes]) => {
         if (!active) return;
@@ -125,7 +128,7 @@ export default function DashboardPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [canViewOrders, canViewReservations, canViewInventory]);
 
   const tableNumberMap = useMemo(
     () => new Map(tables.map((t) => [t.id, t.number])),
@@ -153,8 +156,7 @@ export default function DashboardPage() {
     [reservations]
   );
 
-  const activeRole = user?.role ?? "manager";
-  const quickLinks = ROLE_ACTIONS[activeRole] ?? ROLE_ACTIONS.manager;
+  const quickLinks = ROLE_ACTIONS[activeRole] ?? ROLE_ACTIONS.diner;
 
   return (
     <StaffShell>
@@ -268,6 +270,7 @@ export default function DashboardPage() {
             </section>
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+              {canViewReservations ? (
               <section
                 aria-labelledby="dash-reservations-heading"
                 className="rounded-lg border border-[#e6e2dc] bg-white p-5"
@@ -318,7 +321,9 @@ export default function DashboardPage() {
                   </ul>
                 )}
               </section>
+              ) : null}
 
+              {canViewInventory ? (
               <section
                 aria-labelledby="dash-stock-heading"
                 className="rounded-lg border border-[#e6e2dc] bg-white p-5"
@@ -364,6 +369,7 @@ export default function DashboardPage() {
                   </ul>
                 )}
               </section>
+              ) : null}
             </div>
           </div>
         )}

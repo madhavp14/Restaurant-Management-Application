@@ -6,6 +6,7 @@ import { StaffShell } from "@/components/layout/StaffShell";
 import { MenuFormModal } from "@/components/menu/MenuFormModal";
 import { LoadingState } from "@/components/shared/ServiceStates";
 import { Button, EmptyState, ErrorBanner, StatusBadge } from "@/components/ui";
+import { useAuth } from "@/hooks/useAuth";
 import { useFetch } from "@/hooks/useFetch";
 import { formatPaise } from "@/lib/formatters";
 import {
@@ -20,6 +21,9 @@ import type { MenuItemPayload, MenuItemRecord } from "@/types/management";
 const AVAILABILITY_FILTERS = ["all", "available", "unavailable"] as const;
 
 function MenuPageContent() {
+  const { user } = useAuth();
+  const canManageMenu = user?.role === "manager";
+  const canToggleAvailability = user?.role === "manager" || user?.role === "kitchen";
   const { data: items, isLoading, error, reload, setData } = useFetch(fetchMenuItems);
   const [searchQuery, setSearchQuery] = useQueryState(
     "q",
@@ -130,15 +134,17 @@ function MenuPageContent() {
           <Button variant="secondary" onClick={() => void reload()}>
             Refresh
           </Button>
-          <Button
-            variant="accent"
-            onClick={() => {
-              setEditingItem(null);
-              setModalOpen(true);
-            }}
-          >
-            Add Menu Item
-          </Button>
+          {canManageMenu ? (
+            <Button
+              variant="accent"
+              onClick={() => {
+                setEditingItem(null);
+                setModalOpen(true);
+              }}
+            >
+              Add Menu Item
+            </Button>
+          ) : null}
         </div>
       </header>
 
@@ -287,36 +293,44 @@ function MenuPageContent() {
                 ) : null}
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#f0ede8] bg-[#faf9f7] px-4 py-3">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={busyId === item.id}
-                  onClick={() => void handleToggleAvailability(item)}
-                >
-                  {item.isAvailable ? "Mark Sold Out" : "Mark Available"}
-                </Button>
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onClick={() => {
-                      setEditingItem(item);
-                      setModalOpen(true);
-                    }}
-                  >
-                    Edit
-                  </Button>
-                  <Button
-                    variant="dangerOutline"
-                    size="sm"
-                    disabled={busyId === item.id}
-                    onClick={() => void handleDelete(item)}
-                  >
-                    Delete
-                  </Button>
+              {canToggleAvailability || canManageMenu ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#f0ede8] bg-[#faf9f7] px-4 py-3">
+                  {canToggleAvailability ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={busyId === item.id}
+                      onClick={() => void handleToggleAvailability(item)}
+                    >
+                      {item.isAvailable ? "Mark Sold Out" : "Mark Available"}
+                    </Button>
+                  ) : (
+                    <span />
+                  )}
+                  {canManageMenu ? (
+                    <div className="flex items-center gap-2">
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        onClick={() => {
+                          setEditingItem(item);
+                          setModalOpen(true);
+                        }}
+                      >
+                        Edit
+                      </Button>
+                      <Button
+                        variant="dangerOutline"
+                        size="sm"
+                        disabled={busyId === item.id}
+                        onClick={() => void handleDelete(item)}
+                      >
+                        Delete
+                      </Button>
+                    </div>
+                  ) : null}
                 </div>
-              </div>
+              ) : null}
             </article>
           ))}
         </div>
