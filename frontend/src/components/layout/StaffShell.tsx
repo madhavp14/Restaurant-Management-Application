@@ -25,20 +25,29 @@ export interface StaffNavItem {
   label: string;
   icon: NavIconKind;
   group: "Service pass" | "Floor & stock";
-  roles: Array<AuthUser["role"]>;
+  allowedRoles: Array<AuthUser["role"]>;
 }
 
 export const SERVICE_NAV_ITEMS: StaffNavItem[] = [
-  { href: "/dashboard", label: "Dashboard", icon: "dashboard", group: "Service pass", roles: ["diner", "waiter", "kitchen", "manager"] },
-  { href: "/orders", label: "Orders", icon: "orders", group: "Service pass", roles: ["waiter", "kitchen", "manager"] },
-  { href: "/kitchen", label: "Kitchen Display", icon: "kitchen", group: "Service pass", roles: ["waiter", "kitchen", "manager"] },
-  { href: "/billing", label: "Billing", icon: "billing", group: "Service pass", roles: ["waiter", "manager"] },
-  { href: "/menu", label: "Menu", icon: "menu", group: "Floor & stock", roles: ["diner", "waiter", "kitchen", "manager"] },
-  { href: "/tables", label: "Tables", icon: "tables", group: "Floor & stock", roles: ["diner", "waiter", "kitchen", "manager"] },
-  { href: "/reservations", label: "Reservations", icon: "reservations", group: "Floor & stock", roles: ["waiter", "manager"] },
-  { href: "/inventory", label: "Inventory", icon: "inventory", group: "Floor & stock", roles: ["kitchen", "manager"] },
-  { href: "/reports", label: "Reports", icon: "reports", group: "Floor & stock", roles: ["manager"] },
+  { href: "/dashboard", label: "Dashboard", icon: "dashboard", group: "Service pass", allowedRoles: ["diner", "waiter", "kitchen", "manager"] },
+  { href: "/orders", label: "Orders", icon: "orders", group: "Service pass", allowedRoles: ["waiter", "kitchen", "manager"] },
+  { href: "/kitchen", label: "Kitchen Display", icon: "kitchen", group: "Service pass", allowedRoles: ["waiter", "kitchen", "manager"] },
+  { href: "/billing", label: "Billing", icon: "billing", group: "Service pass", allowedRoles: ["waiter", "manager"] },
+  { href: "/menu", label: "Menu", icon: "menu", group: "Floor & stock", allowedRoles: ["diner", "waiter", "kitchen", "manager"] },
+  { href: "/tables", label: "Tables", icon: "tables", group: "Floor & stock", allowedRoles: ["diner", "waiter", "kitchen", "manager"] },
+  { href: "/reservations", label: "Reservations", icon: "reservations", group: "Floor & stock", allowedRoles: ["waiter", "manager"] },
+  { href: "/inventory", label: "Inventory", icon: "inventory", group: "Floor & stock", allowedRoles: ["kitchen", "manager"] },
+  { href: "/reports", label: "Reports", icon: "reports", group: "Floor & stock", allowedRoles: ["manager"] },
 ];
+
+function isRouteAllowedForRole(pathname: string, role?: AuthUser["role"]): boolean {
+  if (!role) return true;
+  const match = SERVICE_NAV_ITEMS.find(
+    (item) => pathname === item.href || pathname.startsWith(`${item.href}/`)
+  );
+  if (!match) return true;
+  return match.allowedRoles.includes(role);
+}
 
 function BrandMark() {
   return (
@@ -163,7 +172,7 @@ function NavLinkList({
     <nav aria-label="Staff workspace navigation" className="space-y-4">
       {NAV_GROUPS.map((group) => {
         const items = SERVICE_NAV_ITEMS.filter(
-          (item) => item.group === group && (!role || item.roles.includes(role))
+          (item) => item.group === group && (!role || item.allowedRoles.includes(role))
         );
         if (items.length === 0) return null;
         return (
@@ -298,6 +307,8 @@ export function StaffShell({ children }: { children: ReactNode }) {
   };
 
   const sectionLabel = getSectionLabel(pathname);
+  const roleAllowed = isRouteAllowedForRole(pathname, auth?.user?.role);
+  const isDiner = auth?.user?.role === "diner";
 
   if (auth?.isLoading || (auth && !auth.user)) {
     return null;
@@ -346,9 +357,11 @@ export function StaffShell({ children }: { children: ReactNode }) {
           </div>
 
           <div className="hidden items-center gap-3 text-xs text-[#5c5955] lg:flex">
-            <span className="font-mono tabular-nums">
-              {connectionStatus === "connected" ? "Real-time sync" : "Polling fallback"}
-            </span>
+            {!isDiner ? (
+              <span className="font-mono tabular-nums">
+                {connectionStatus === "connected" ? "Real-time sync" : "Polling fallback"}
+              </span>
+            ) : null}
           </div>
 
           <button
@@ -434,11 +447,34 @@ export function StaffShell({ children }: { children: ReactNode }) {
         </div>
 
         <div className="flex flex-1 flex-col overflow-x-clip bg-white lg:mr-2 lg:mb-2 lg:overflow-hidden lg:rounded-2xl lg:border lg:border-[#e6e2dc]">
-          <ConnectionBanner
-            status={connectionStatus}
-            isPollingFallback={isPollingFallback}
-          />
-          <main className="flex-1 p-4 sm:p-6">{children}</main>
+          {!isDiner ? (
+            <ConnectionBanner
+              status={connectionStatus}
+              isPollingFallback={isPollingFallback}
+            />
+          ) : null}
+          <main className="flex-1 p-4 sm:p-6">
+            {roleAllowed ? (
+              children
+            ) : (
+              <div className="mx-auto max-w-lg rounded-xl border border-[#e6e2dc] bg-[#faf9f7] p-6 text-center">
+                <h1 className="text-lg font-semibold text-[#141413]">
+                  Access restricted
+                </h1>
+                <p className="mt-2 text-sm text-[#5c5955]">
+                  Your account ({auth?.user?.role}) does not have permission to view {sectionLabel}.
+                </p>
+                <div className="mt-4">
+                  <Link
+                    href="/dashboard"
+                    className={getButtonClasses({ variant: "accent", size: "md" })}
+                  >
+                    Back to Dashboard
+                  </Link>
+                </div>
+              </div>
+            )}
+          </main>
         </div>
       </div>
     </div>

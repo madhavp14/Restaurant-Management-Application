@@ -262,6 +262,10 @@ export async function fetchReservations(params?: {
   date?: string;
   status?: ReservationStatus;
 }): Promise<ReservationRecord[]> {
+  if (params?.status === "completed") {
+    // Backend Reservation model has ['booked', 'seated', 'cancelled', 'no_show'] (no 'completed').
+    return [];
+  }
   const search = new URLSearchParams();
   if (params?.date) search.set("date", params.date);
   if (params?.status) {

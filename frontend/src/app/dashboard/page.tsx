@@ -90,7 +90,25 @@ export default function DashboardPage() {
   };
 
   useEffect(() => {
+    if (!user) return;
     let active = true;
+    if (user.role === "diner") {
+      fetchTables()
+        .then((tbl) => {
+          if (active) setTables(tbl);
+        })
+        .catch(() => {
+          if (active) {
+            setError("Could not reach the restaurant server to load table availability.");
+          }
+        })
+        .finally(() => {
+          if (active) setIsLoading(false);
+        });
+      return () => {
+        active = false;
+      };
+    }
     Promise.allSettled([
       canViewOrders ? fetchOrders() : Promise.resolve([] as OrderTicket[]),
       fetchTables(),
