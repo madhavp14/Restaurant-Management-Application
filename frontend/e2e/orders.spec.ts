@@ -4,6 +4,17 @@ test.describe("Order Management (/orders)", () => {
   test("displays orders, filters by status, and creates a new order while disabling unavailable items", async ({
     page,
   }) => {
+    await page.route("**/api/auth/me", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          success: true,
+          data: { user: { id: "w-1", name: "Aarav", email: "waiter@demo.test", role: "waiter" } },
+        }),
+      });
+    });
+
     const orders = [
       {
         id: "ord-101",
@@ -31,8 +42,7 @@ test.describe("Order Management (/orders)", () => {
       {
         id: "ord-102",
         ticketNumber: "T102",
-        tableId: "tbl-2",
-        tableNumber: "2",
+        tableId: "6b2c94d91fc100c1b0704140",
         waiterName: "Meera",
         status: "ready",
         items: [
@@ -108,7 +118,10 @@ test.describe("Order Management (/orders)", () => {
         contentType: "application/json",
         body: JSON.stringify({
           success: true,
-          data: [{ id: "tbl-3", number: "3", status: "occupied" }],
+          data: [
+            { id: "6b2c94d91fc100c1b0704140", number: "2", status: "occupied" },
+            { id: "tbl-3", number: "3", status: "occupied" },
+          ],
         }),
       });
     });
@@ -147,6 +160,8 @@ test.describe("Order Management (/orders)", () => {
 
     await page.getByRole("tab", { name: /Ready/i }).click();
     await expect(page).toHaveURL(/status=ready/);
+    await expect(page.getByText("Table 2")).toBeVisible();
+    await expect(page.getByText("Table 4140")).not.toBeVisible();
     await expect(page.getByText("Masala Dosa")).toBeVisible();
     await expect(page.getByText("Paneer Tikka")).not.toBeVisible();
 

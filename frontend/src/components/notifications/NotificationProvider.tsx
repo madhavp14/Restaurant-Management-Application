@@ -84,9 +84,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       lastKnownStatusRef.current.set(ticket.id, ticket.status);
 
       const resolvedTableNumber =
-        /^\d+$/.test(ticket.tableNumber)
-          ? ticket.tableNumber
-          : tableNumberMapRef.current.get(ticket.tableId) ?? ticket.tableNumber;
+        tableNumberMapRef.current.get(ticket.tableId) ?? ticket.tableNumber;
 
       const itemLabel =
         changedItemName ?? ticket.items[0]?.nameSnapshot ?? `Order #${ticket.ticketNumber}`;
