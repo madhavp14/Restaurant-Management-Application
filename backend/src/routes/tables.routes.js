@@ -29,7 +29,7 @@ router.post(
 router.patch(
   '/:id/status',
   auth,
-  authorize('manager'),
+  authorize('waiter', 'manager'),
   validate(tableIdParamsSchema, 'params'),
   validate(updateTableStatusSchema),
   tablesController.updateStatus
