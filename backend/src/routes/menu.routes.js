@@ -39,7 +39,7 @@ router.put(
 router.patch(
   '/:id/availability',
   auth,
-  authorize('manager'),
+  authorize('kitchen', 'manager'),
   validate(menuItemIdParamsSchema, 'params'),
   validate(updateAvailabilitySchema),
   menuController.updateAvailability
